@@ -15,12 +15,13 @@ A free, deterministic LLM API cost audit and optimization calculator built for e
   - Best Practices: **100**
   - SEO: **100**
 
-## Screenshots
+## Application Screenshots
 
-_Pending capture._
-- Landing Page & Plain-English AI Intake: `[Pending screenshot]`
-- Results Dashboard & Savings Waterfall Chart: `[Pending screenshot]`
-- Public Shareable Report (`/r/[id]`) & Open Graph Preview: `[Pending screenshot]`
+![Workload configuration with Gemini-powered plain-English AI intake](screenshots/01-workload-input.png)
+*Workload configuration with Gemini-powered plain-English AI intake.*
+
+![Cost optimization results, savings breakdown, and deterministic reconciliation chart](screenshots/02-results-dashboard.png)
+*Cost optimization results, savings breakdown, and deterministic reconciliation chart.*
 
 ## Quick Start
 
