@@ -490,7 +490,7 @@ export function WorkloadOptimizer() {
                       }
                       className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
                     />
-                    <p className="mt-1 text-[11px] text-slate-400">
+                    <p className="mt-1 text-[11px] text-slate-600">
                       ~750 words = 1,000 tokens
                     </p>
                   </div>
@@ -526,7 +526,7 @@ export function WorkloadOptimizer() {
                         className="flex items-center gap-1 text-xs font-semibold text-slate-700"
                       >
                         <span>Prefix %</span>
-                        <Info className="h-3 w-3 text-slate-400" aria-hidden="true" />
+                        <Info className="h-3 w-3 text-slate-600" aria-hidden="true" />
                         <InferredBadge field="repeatedPrefixPct" />
                       </label>
                       <input
@@ -553,7 +553,7 @@ export function WorkloadOptimizer() {
                         className="flex items-center gap-1 text-xs font-semibold text-slate-700"
                       >
                         <span>Batch 24h %</span>
-                        <Info className="h-3 w-3 text-slate-400" aria-hidden="true" />
+                        <Info className="h-3 w-3 text-slate-600" aria-hidden="true" />
                         <InferredBadge field="batchEligiblePct" />
                       </label>
                       <input
@@ -591,7 +591,7 @@ export function WorkloadOptimizer() {
 
             <button
               type="submit"
-              className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-7 py-3 text-base font-bold text-white shadow-sm transition hover:bg-teal-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
+              className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-7 py-3 text-base font-bold text-white shadow-sm transition hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
             >
               <Calculator className="h-5 w-5" aria-hidden="true" />
               <span>Calculate Savings</span>

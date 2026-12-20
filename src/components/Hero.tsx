@@ -61,7 +61,7 @@ export function Hero() {
             </ul>
 
             <div className="mt-8 border-t border-slate-200 pt-5">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                 Supported Providers
               </p>
               <div className="mt-2.5 flex flex-wrap gap-2">

@@ -663,7 +663,7 @@ export function ResultsDashboard({
             <button
               type="submit"
               disabled={saving || isStale}
-              className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700 disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-800 disabled:opacity-60"
             >
               <Mail className="h-4 w-4" aria-hidden="true" />
               <span>
