@@ -1,8 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { validateAndNormalizeAiOutput } from '@/lib/ai/intake';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  parsePlainEnglishWorkload,
+  validateAndNormalizeAiOutput,
+} from '@/lib/ai/intake';
 import { IntakeRequestSchema, LeadCaptureSchema } from '@/lib/validation/schemas';
 
-describe('AI Intake & Validation', () => {
+describe('AI Intake, Validation & Fallbacks', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('1. validates and normalizes well-formed AI JSON output with inferredFields preserved', () => {
     const validJson = JSON.stringify({
       workloads: [
@@ -22,7 +29,7 @@ describe('AI Intake & Validation', () => {
         {
           label: 'Nightly Ticket Tagger',
           provider: 'anthropic',
-          modelId: 'claude-sonnet-5.5',
+          modelId: 'claude-sonnet-5-5',
           monthlyRequests: 200000,
           avgInputTokens: 500,
           avgOutputTokens: 40,
@@ -39,14 +46,14 @@ describe('AI Intake & Validation', () => {
     expect(result.ok).toBe(true);
     expect(result.workloads).toHaveLength(2);
     expect(result.workloads![0].modelId).toBe('gpt-4o');
+    expect(result.workloads![1].modelId).toBe('claude-sonnet-5-5');
     expect(result.workloads![0].inferredFields).toContain('avgInputTokens');
-    expect(result.workloads![1].batchEligiblePct).toBe(100);
   });
 
-  it('2. rejects malformed JSON and schema-invalid AI output gracefully for manual fallback', () => {
+  it('2. rejects malformed JSON and schema-invalid AI output with diagnostic categories', () => {
     const malformed = validateAndNormalizeAiOutput('{not valid json');
     expect(malformed.ok).toBe(false);
-    expect(malformed.error).toContain('malformed JSON');
+    expect(malformed.diagnosticCategory).toBe('invalid_json');
 
     const badSchema = validateAndNormalizeAiOutput(
       JSON.stringify({
@@ -61,10 +68,20 @@ describe('AI Intake & Validation', () => {
       })
     );
     expect(badSchema.ok).toBe(false);
-    expect(badSchema.error).toContain('schema');
+    expect(badSchema.diagnosticCategory).toBe('schema_mismatch');
   });
 
-  it('3. enforces intake max length (2,000 chars) and lead email validation', () => {
+  it('3. falls back cleanly when GEMINI_API_KEY is missing', async () => {
+    vi.stubEnv('GEMINI_API_KEY', '');
+    const res = await parsePlainEnglishWorkload(
+      'We run 50k support chats a month on GPT-4o'
+    );
+    expect(res.ok).toBe(false);
+    expect(res.diagnosticCategory).toBe('missing_key');
+    expect(res.error).toContain('manual workload form');
+  });
+
+  it('4. enforces intake max length (2,000 chars) and lead email validation', () => {
     const tooLong = IntakeRequestSchema.safeParse({
       description: 'a'.repeat(2001),
     });

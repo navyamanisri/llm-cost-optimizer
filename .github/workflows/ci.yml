@@ -34,3 +34,6 @@ jobs:
 
       - name: Run Vitest suite
         run: npm test
+
+      - name: Run production build
+        run: npm run build
