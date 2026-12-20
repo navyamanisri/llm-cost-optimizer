@@ -234,43 +234,77 @@ export function ResultsDashboard({
       </div>
 
       {/* Honest negligible (<$1) vs modest (<$50) savings notice */}
-      {summary.savingsTier === 'negligible' ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-6">
-          <div className="flex items-start gap-3">
-            <Bell className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
-            <div>
-              <h3 className="text-base font-bold text-amber-950">
-                No meaningful optimization opportunity found ({fmt(summary.totalMonthlySavings)}/mo)
-              </h3>
-              <p className="mt-1 text-sm text-amber-900">
-                Your current model and configuration are already at or near the
-                lowest verified cost for your quality requirement. We don&apos;t
-                invent savings—sign up below for{' '}
-                <strong>price-change alerts</strong> when providers drop rates.
-              </p>
+      {(() => {
+        const hasModelChange = summary.lines.some(
+          (l) => l.recommendedModel.id !== l.currentModel.id
+        );
+        if (summary.savingsTier === 'negligible') {
+          if (hasModelChange || summary.totalMonthlySavings > 0) {
+            return (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-6">
+                <div className="flex items-start gap-3">
+                  <Bell className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
+                  <div>
+                    <h3 className="text-base font-bold text-amber-950">
+                      Small potential savings: {fmt(summary.totalMonthlySavings)}/mo (
+                      {summary.savingsPercentage.toFixed(1)}% reduction)
+                    </h3>
+                    <p className="mt-1 text-sm text-amber-900">
+                      The recommendations below can reduce your spend by{' '}
+                      {summary.savingsPercentage.toFixed(1)}%, though at under
+                      $1/month in absolute savings, migration effort may
+                      outweigh immediate dollar gains unless your volume grows.
+                      Sign up below for <strong>price-change alerts</strong>.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            );
+          }
+          return (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-6">
+              <div className="flex items-start gap-3">
+                <Bell className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
+                <div>
+                  <h3 className="text-base font-bold text-amber-950">
+                    Already at lowest verified cost ({fmt(summary.totalMonthlySavings)}/mo)
+                  </h3>
+                  <p className="mt-1 text-sm text-amber-900">
+                    Your current model and configuration are already at the
+                    lowest verified cost for your quality requirement. We
+                    don&apos;t invent savings—sign up below for{' '}
+                    <strong>price-change alerts</strong> when providers drop
+                    rates.
+                  </p>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      ) : summary.savingsTier === 'low' ? (
-        <div className="rounded-xl border border-sky-200 bg-sky-50 p-6">
-          <div className="flex items-start gap-3">
-            <Bell className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" aria-hidden="true" />
-            <div>
-              <h3 className="text-base font-bold text-sky-950">
-                Modest savings available: {fmt(summary.totalMonthlySavings)}/mo (
-                {summary.savingsPercentage.toFixed(1)}% reduction)
-              </h3>
-              <p className="mt-1 text-sm text-sky-900">
-                You can save {fmt(summary.totalAnnualSavings)}/year with the
-                changes below. Because total monthly savings are under $50,
-                migration effort may outweigh the immediate dollar gain unless
-                your request volume grows—you can also enable{' '}
-                <strong>price-change alerts</strong> below.
-              </p>
+          );
+        }
+        if (summary.savingsTier === 'low') {
+          return (
+            <div className="rounded-xl border border-sky-200 bg-sky-50 p-6">
+              <div className="flex items-start gap-3">
+                <Bell className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" aria-hidden="true" />
+                <div>
+                  <h3 className="text-base font-bold text-sky-950">
+                    Modest savings available: {fmt(summary.totalMonthlySavings)}/mo (
+                    {summary.savingsPercentage.toFixed(1)}% reduction)
+                  </h3>
+                  <p className="mt-1 text-sm text-sky-900">
+                    You can save {fmt(summary.totalAnnualSavings)}/year with the
+                    changes below. Because total monthly savings are under $50,
+                    migration effort may outweigh the immediate dollar gain
+                    unless your request volume grows—you can also enable{' '}
+                    <strong>price-change alerts</strong> below.
+                  </p>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      ) : null}
+          );
+        }
+        return null;
+      })()}
 
       {summary.qualifiesForMeterlineBanner && (
         <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-teal-950 p-6 text-white shadow-md sm:p-8">

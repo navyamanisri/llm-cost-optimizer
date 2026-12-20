@@ -47,6 +47,17 @@ function createDefaultLine(index = 1, idOverride?: string): WorkloadLine {
   };
 }
 
+export function normalizeDefaultWorkloadLabels(
+  lines: WorkloadLine[]
+): WorkloadLine[] {
+  return lines.map((line, idx) => {
+    if (/^Workload #\d+$/.test(line.label.trim())) {
+      return { ...line, label: `Workload #${idx + 1}` };
+    }
+    return line;
+  });
+}
+
 export function WorkloadOptimizer() {
   const [workloads, setWorkloads] = useState<WorkloadLine[]>([
     createDefaultLine(1),
@@ -80,7 +91,7 @@ export function WorkloadOptimizer() {
                 getModelsByProvider(line.provider)[0] ?? MODELS[0];
               return { ...line, provider: fallback.provider, modelId: fallback.id };
             });
-            setWorkloads(migrated);
+            setWorkloads(normalizeDefaultWorkloadLabels(migrated));
           }
         }
       } catch {
@@ -164,16 +175,23 @@ export function WorkloadOptimizer() {
   }
 
   function addLine() {
-    setWorkloads((prev) => [
-      ...prev,
-      createDefaultLine(prev.length + 1, `line-${Date.now()}-${prev.length + 1}`),
-    ]);
+    setWorkloads((prev) =>
+      normalizeDefaultWorkloadLabels([
+        ...prev,
+        createDefaultLine(
+          prev.length + 1,
+          `line-${Date.now()}-${prev.length + 1}`
+        ),
+      ])
+    );
     if (summary) setIsStale(true);
   }
 
   function removeLine(id: string) {
     if (workloads.length <= 1) return;
-    setWorkloads((prev) => prev.filter((l) => l.id !== id));
+    setWorkloads((prev) =>
+      normalizeDefaultWorkloadLabels(prev.filter((l) => l.id !== id))
+    );
     if (summary) setIsStale(true);
   }
 
