@@ -27,6 +27,7 @@ function fmt(amount: number): string {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
+    minimumFractionDigits: amount < 100 && amount > 0 ? 2 : 0,
     maximumFractionDigits: amount >= 100 ? 0 : 2,
   }).format(amount);
 }
@@ -121,7 +122,7 @@ export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) 
   }
 
   return (
-    <div id="results" className="mt-10 space-y-8">
+    <div id="results" className="mt-12 space-y-8">
       {/* Headline Summary Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -138,38 +139,76 @@ export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) 
 
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Optimized Monthly Spend
+            Optimized (Before Meterline)
           </p>
           <p className="mt-2 text-3xl font-bold text-teal-700">
             {fmt(summary.totalOptimizedMonthly)}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Before optional committed capacity
+            After downgrade, caching, batch &amp; routing
           </p>
         </div>
 
         <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-5 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-teal-800">
-            Monthly Savings
+            Monthly Savings (List Levers)
           </p>
           <p className="mt-2 text-3xl font-bold text-teal-900">
             {fmt(summary.totalMonthlySavings)}
           </p>
           <p className="mt-1 text-xs font-semibold text-teal-700">
-            {summary.savingsPercentage.toFixed(1)}% reduction
+            {summary.savingsPercentage.toFixed(1)}% reduction •{' '}
+            {fmt(summary.totalAnnualSavings)}/yr
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-900 bg-slate-900 p-5 text-white shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-teal-300">
-            Annual Savings
+            With Meterline (Assumed -20%)
           </p>
           <p className="mt-2 text-3xl font-bold">
-            {fmt(summary.totalAnnualSavings)}
+            {fmt(summary.totalMeterlineFinalMonthly)}
           </p>
           <p className="mt-1 text-xs text-slate-300">
-            12-month projected impact
+            Extra {fmt(summary.totalMeterlineAdditionalSavings)}/mo commercial
+            offer
           </p>
+        </div>
+      </div>
+
+      {/* Sequential Cost Reconciliation Waterfall */}
+      <div className="rounded-xl border border-slate-200 bg-slate-50 p-5">
+        <h3 className="text-sm font-bold text-slate-900">
+          Sequential Cost Reconciliation (Zero Double-Counting)
+        </h3>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+          <span className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-900">
+            Current: {fmt(summary.totalCurrentMonthly)}
+          </span>
+          <span className="text-slate-400">−</span>
+          <span className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-700">
+            Downgrade: {fmt(summary.leverBreakdown.downgrade)}
+          </span>
+          <span className="text-slate-400">−</span>
+          <span className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-700">
+            Caching: {fmt(summary.leverBreakdown.caching)}
+          </span>
+          <span className="text-slate-400">−</span>
+          <span className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-700">
+            Batch: {fmt(summary.leverBreakdown.batch)}
+          </span>
+          <span className="text-slate-400">−</span>
+          <span className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-700">
+            Routing: {fmt(summary.leverBreakdown.routing)}
+          </span>
+          <span className="text-slate-400">=</span>
+          <span className="rounded-lg bg-teal-700 px-3 py-1.5 font-bold text-white">
+            Optimized: {fmt(summary.totalOptimizedMonthly)}
+          </span>
+          <span className="text-slate-400">→</span>
+          <span className="rounded-lg bg-slate-900 px-3 py-1.5 font-semibold text-teal-300">
+            Meterline (-20%): {fmt(summary.totalMeterlineFinalMonthly)}
+          </span>
         </div>
       </div>
 
@@ -209,7 +248,7 @@ export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) 
               <p className="mt-2 text-sm leading-relaxed text-slate-300">
                 On top of the {fmt(summary.totalMonthlySavings)}/mo list-price
                 optimizations above, Meterline&apos;s assumed 20% committed-capacity
-                discount brings your monthly bill down to{' '}
+                commercial offer brings your monthly bill down to{' '}
                 <strong className="text-teal-300">
                   {fmt(summary.totalMeterlineFinalMonthly)}/mo
                 </strong>
@@ -234,8 +273,8 @@ export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) 
               Savings Contribution by Lever (Monthly)
             </h3>
             <p className="text-xs text-slate-500">
-              Applied sequentially (Downgrade → Caching → Batch → Routing) so
-              savings are never double-counted.
+              Each lever operates only on remaining eligible spend after prior
+              levers.
             </p>
           </div>
           <span className="inline-flex items-center gap-1 text-xs font-medium text-teal-700">
@@ -299,6 +338,18 @@ export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) 
                   {line.label}
                 </h4>
                 <p className="mt-1 text-sm text-slate-700">{line.reason}</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Current split: {fmt(line.currentInputCost)} input +{' '}
+                  {fmt(line.currentOutputCost)} output •{' '}
+                  <a
+                    href={line.recommendedModel.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline hover:text-teal-700"
+                  >
+                    Official pricing source
+                  </a>
+                </p>
               </div>
               <div className="text-right">
                 <div className="text-xs text-slate-500">
@@ -308,7 +359,8 @@ export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) 
                   </strong>
                 </div>
                 <div className="mt-1 text-lg font-bold text-teal-700">
-                  Save {fmt(line.totalLeverSavings)}/mo
+                  Final: {fmt(line.optimizedMonthlyCost)}/mo (Save{' '}
+                  {fmt(line.totalLeverSavings)}/mo)
                 </div>
               </div>
             </div>
@@ -336,8 +388,10 @@ export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) 
                   <tr className="border-b border-slate-200 text-slate-500">
                     <th className="py-2 pr-4 font-semibold">Top Alternatives</th>
                     <th className="py-2 pr-4 font-semibold">Quality Tier</th>
-                    <th className="py-2 pr-4 font-semibold">Monthly Cost</th>
-                    <th className="py-2 pr-4 font-semibold">Savings vs Current</th>
+                    <th className="py-2 pr-4 font-semibold">
+                      Base Cost (Before Caching/Batch)
+                    </th>
+                    <th className="py-2 pr-4 font-semibold">Downgrade Savings</th>
                     <th className="py-2 font-semibold">Trade-off</th>
                   </tr>
                 </thead>
@@ -368,12 +422,31 @@ export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) 
               </table>
             </div>
 
-            {/* Assumptions */}
-            <ul className="mt-4 space-y-1 text-xs text-slate-500">
-              {line.assumptions.map((a, idx) => (
-                <li key={idx}>• {a}</li>
-              ))}
-            </ul>
+            {/* Assumptions & Unavailable Levers */}
+            <div className="mt-4 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
+              <div>
+                <p className="text-xs font-semibold text-slate-700">
+                  Applied Assumptions
+                </p>
+                <ul className="mt-1 space-y-1 text-xs text-slate-500">
+                  {line.assumptions.map((a, idx) => (
+                    <li key={idx}>• {a}</li>
+                  ))}
+                </ul>
+              </div>
+              {line.unavailableLevers.length > 0 && (
+                <div>
+                  <p className="text-xs font-semibold text-slate-700">
+                    Levers Not Applied
+                  </p>
+                  <ul className="mt-1 space-y-1 text-xs text-slate-500">
+                    {line.unavailableLevers.map((u, idx) => (
+                      <li key={idx}>• {u}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           </div>
         ))}
       </div>
@@ -538,7 +611,10 @@ export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) 
               </a>
             </div>
             <p className="mt-2 text-xs text-teal-800">
-              Storage: {savedReport.storageMode === 'supabase' ? 'Supabase Postgres' : 'Local in-memory fallback (configure Supabase env vars for persistence)'}
+              Storage:{' '}
+              {savedReport.storageMode === 'supabase'
+                ? 'Saved to Supabase Postgres'
+                : 'In-memory fallback (Supabase not configured or unreachable)'}
               {' • '}
               Email:{' '}
               {savedReport.emailStatus === 'sent'

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Calculator,
+  Info,
   Plus,
   Sparkles,
   Trash2,
@@ -57,12 +58,13 @@ export function WorkloadOptimizer() {
   const [aiNotice, setAiNotice] = useState<{
     type: 'info' | 'warning';
     text: string;
+    diagnostic?: string;
   } | null>(null);
 
   // Results state
   const [summary, setSummary] = useState<OptimizationSummary | null>(null);
 
-  // Load persisted form state on mount
+  // Load persisted form state on mount (avoiding synchronous setState in effect)
   useEffect(() => {
     queueMicrotask(() => {
       try {
@@ -125,6 +127,9 @@ export function WorkloadOptimizer() {
           text:
             data.error ??
             'Could not parse automatically. Please edit the manual workload form below.',
+          diagnostic: data.diagnostic
+            ? `${data.diagnostic.category}: ${data.diagnostic.detail}`
+            : undefined,
         });
       }
     } catch {
@@ -176,12 +181,15 @@ export function WorkloadOptimizer() {
     <section id="optimizer" className="py-16 sm:py-20">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="max-w-2xl">
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-            Audit Your LLM Workload
+          <span className="text-xs font-bold uppercase tracking-wider text-teal-700">
+            Interactive Cost Audit
+          </span>
+          <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+            1. Describe Your Workload or Enter Numbers Directly
           </h2>
           <p className="mt-2 text-base text-slate-600">
-            Describe your stack in plain English or fill in your exact monthly
-            volumes below.
+            Use Gemini to extract structured fields from plain English, or
+            configure each workload line manually below.
           </p>
         </div>
 
@@ -196,14 +204,14 @@ export function WorkloadOptimizer() {
               className="flex items-center gap-2 text-sm font-bold text-slate-900"
             >
               <Sparkles className="h-4 w-4 text-teal-600" aria-hidden="true" />
-              <span>Plain-English AI Intake (Optional)</span>
+              <span>Plain-English AI Intake (Powered by Gemini 3.5 Flash-Lite)</span>
             </label>
             <button
               type="button"
               onClick={() => setDescription(EXAMPLE_DESCRIPTION)}
               className="text-xs font-semibold text-teal-700 underline-offset-2 hover:underline"
             >
-              Try example workload
+              Insert example description
             </button>
           </div>
 
@@ -213,14 +221,14 @@ export function WorkloadOptimizer() {
             maxLength={2000}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder='e.g. "We run a support bot using GPT-4-class models, around 40k chats monthly, with a long system prompt and a nightly job that tags 200k tickets."'
+            placeholder='e.g. "We run a support bot using GPT-4o, around 40k chats monthly, with a long system prompt and a nightly job that tags 200k tickets."'
             className="mt-3 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
           />
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs text-slate-500">
-              {description.length} / 2,000 characters • Gemini extracts fields
-              only (never computes prices)
+              {description.length} / 2,000 characters • AI extracts fields only
+              (never calculates prices)
             </span>
             <button
               type="submit"
@@ -229,7 +237,7 @@ export function WorkloadOptimizer() {
             >
               <Sparkles className="h-4 w-4 text-teal-400" aria-hidden="true" />
               <span>
-                {aiLoading ? 'Parsing Workload...' : 'Extract Workload Fields'}
+                {aiLoading ? 'Extracting Fields...' : 'Extract Workload Fields'}
               </span>
             </button>
           </div>
@@ -237,14 +245,21 @@ export function WorkloadOptimizer() {
           {aiNotice && (
             <div
               role="status"
-              className={`mt-4 flex items-start gap-2 rounded-lg px-4 py-3 text-sm ${
+              className={`mt-4 flex items-start gap-2.5 rounded-lg px-4 py-3 text-sm ${
                 aiNotice.type === 'warning'
                   ? 'border border-amber-200 bg-amber-50 text-amber-900'
                   : 'border border-teal-200 bg-white text-teal-900'
               }`}
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{aiNotice.text}</span>
+              <div>
+                <p>{aiNotice.text}</p>
+                {aiNotice.diagnostic && (
+                  <p className="mt-1 font-mono text-xs text-amber-800">
+                    Dev diagnostic: {aiNotice.diagnostic}
+                  </p>
+                )}
+              </div>
             </div>
           )}
         </form>
@@ -265,11 +280,11 @@ export function WorkloadOptimizer() {
             return (
               <div
                 key={line.id}
-                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:border-slate-300"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                   <div className="flex items-center gap-3">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">
                       {idx + 1}
                     </span>
                     <input
@@ -421,6 +436,9 @@ export function WorkloadOptimizer() {
                       }
                       className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
                     />
+                    <p className="mt-1 text-[11px] text-slate-400">
+                      ~750 words = 1,000 tokens
+                    </p>
                   </div>
 
                   <div>
@@ -444,8 +462,12 @@ export function WorkloadOptimizer() {
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700">
-                        Prefix %
+                      <label
+                        title="Percentage of input tokens shared across requests (e.g. system prompt or RAG docs)"
+                        className="flex items-center gap-1 text-xs font-semibold text-slate-700"
+                      >
+                        <span>Prefix %</span>
+                        <Info className="h-3 w-3 text-slate-400" aria-hidden="true" />
                         <InferredBadge field="repeatedPrefixPct" />
                       </label>
                       <input
@@ -465,8 +487,12 @@ export function WorkloadOptimizer() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700">
-                        Batch 24h %
+                      <label
+                        title="Share of requests that can wait up to 24 hours for async batch processing"
+                        className="flex items-center gap-1 text-xs font-semibold text-slate-700"
+                      >
+                        <span>Batch 24h %</span>
+                        <Info className="h-3 w-3 text-slate-400" aria-hidden="true" />
                         <InferredBadge field="batchEligiblePct" />
                       </label>
                       <input
