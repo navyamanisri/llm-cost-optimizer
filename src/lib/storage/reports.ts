@@ -27,8 +27,16 @@ function getSupabaseAdmin() {
   });
 }
 
-export function generatePublicSlug(): string {
-  return crypto.randomBytes(6).toString('base64url');
+const UNAMBIGUOUS_ALPHABET =
+  '23456789abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ';
+
+export function generatePublicSlug(length = 8): string {
+  const bytes = crypto.randomBytes(length);
+  let slug = '';
+  for (let i = 0; i < length; i++) {
+    slug += UNAMBIGUOUS_ALPHABET[bytes[i] % UNAMBIGUOUS_ALPHABET.length];
+  }
+  return slug;
 }
 
 export async function saveReport(params: {
@@ -93,13 +101,20 @@ export async function saveReport(params: {
 export async function getPublicReport(
   slug: string
 ): Promise<PublicReportData | null> {
+  const cleanSlug = slug.trim();
+  if (!cleanSlug) return null;
+
   const supabase = getSupabaseAdmin();
   if (supabase) {
     const { data, error } = await supabase
       .from('reports')
       .select('public_slug, created_at, workloads, result')
-      .eq('public_slug', slug)
+      .eq('public_slug', cleanSlug)
       .maybeSingle();
+
+    if (error) {
+      console.error('Supabase public report lookup error:', error.message);
+    }
 
     if (!error && data) {
       return {
@@ -111,7 +126,7 @@ export async function getPublicReport(
     }
   }
 
-  const mem = memoryStore.get(slug);
+  const mem = memoryStore.get(cleanSlug);
   if (!mem) return null;
 
   return {
