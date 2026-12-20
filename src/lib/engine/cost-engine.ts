@@ -129,10 +129,18 @@ export function optimizeWorkloadLine(line: WorkloadLine): LineOptimizationResult
     'Sequential waterfall: Downgrade -> Prompt Caching -> Batch Pricing -> Smart Routing -> Meterline 20% (prevents double-counting).',
   ];
 
-  // Step 2: Prompt Caching (applied ONLY to recommendedModel's input tokens, including cache-write cost)
+  // Step 2 & 3: Prompt Caching + Batch Pricing (respecting official stacking compatibility)
   const prefixFraction = clampPct(line.repeatedPrefixPct) / 100;
+  const batchFraction = clampPct(line.batchEligiblePct) / 100;
+  const batchActive = batchFraction > 0 && recommendedModel.batchDiscount > 0;
+  const cacheTrafficShare =
+    batchActive && !recommendedModel.batchStacksWithCaching
+      ? 1 - batchFraction
+      : 1;
+
   let cachingSavings = 0;
   let remainingInputAfterCache = recBase.inputCost;
+  let cachingBreakdown: LineOptimizationResult['cachingBreakdown'];
 
   if (prefixFraction === 0) {
     unavailableLevers.push('Prompt caching: 0% repeated prefix specified.');
@@ -143,34 +151,56 @@ export function optimizeWorkloadLine(line: WorkloadLine): LineOptimizationResult
     unavailableLevers.push(
       `Prompt caching: ${recommendedModel.name} has no verified cached-input rate in our catalog.`
     );
+  } else if (
+    recommendedModel.provider === 'openai' &&
+    inTok * prefixFraction < 1024
+  ) {
+    unavailableLevers.push(
+      `Prompt caching: repeated prefix (~${Math.round(inTok * prefixFraction)} tokens) is below OpenAI's 1,024-token minimum cacheable block.`
+    );
+  } else if (cacheTrafficShare === 0) {
+    unavailableLevers.push(
+      `Prompt caching: 100% of traffic is batched, and our conservative model does not stack ${recommendedModel.providerName} Batch API with Prompt Caching.`
+    );
   } else if (recBase.inputCost > 0) {
-    const inputTokensM = (reqs * inTok) / 1_000_000;
-    const uncachedInputCost = recBase.inputCost * (1 - prefixFraction);
-    const cacheReadCost =
-      inputTokensM *
-      prefixFraction *
-      CACHE_HIT_EFFICIENCY *
-      recommendedModel.cachedInputPer1M;
+    const eligibleInputTokensM = ((reqs * inTok) / 1_000_000) * cacheTrafficShare;
+    const eligibleInputBaselineCost = recBase.inputCost * cacheTrafficShare;
+    const cacheableTokensM = eligibleInputTokensM * prefixFraction;
+    const cacheReadTokensM = cacheableTokensM * CACHE_HIT_EFFICIENCY;
+    const cacheWriteTokensM = cacheableTokensM * (1 - CACHE_HIT_EFFICIENCY);
+
+    const uncachedInputCost =
+      eligibleInputTokensM * (1 - prefixFraction) * recommendedModel.inputPer1M;
+    const cacheReadCost = cacheReadTokensM * recommendedModel.cachedInputPer1M;
     const cacheWriteRate =
       recommendedModel.cacheWritePer1M ?? recommendedModel.inputPer1M;
-    const cacheWriteCost =
-      inputTokensM *
-      prefixFraction *
-      (1 - CACHE_HIT_EFFICIENCY) *
-      cacheWriteRate;
+    const cacheWriteCost = cacheWriteTokensM * cacheWriteRate;
+    const cacheWritePremium =
+      cacheWriteTokensM * Math.max(0, cacheWriteRate - recommendedModel.inputPer1M);
 
     const totalInputAfterCache =
       uncachedInputCost + cacheReadCost + cacheWriteCost;
-    cachingSavings = Math.max(0, recBase.inputCost - totalInputAfterCache);
+    cachingSavings = Math.max(0, eligibleInputBaselineCost - totalInputAfterCache);
     remainingInputAfterCache = Math.max(0, recBase.inputCost - cachingSavings);
 
+    cachingBreakdown = {
+      uncachedInputCost,
+      cacheReadCost,
+      cacheWriteCost,
+      cacheWritePremium,
+      totalInputAfterCache,
+      cacheableTokensM,
+      cacheReadTokensM,
+      cacheWriteTokensM,
+      appliedTrafficShare: cacheTrafficShare,
+    };
+
     assumptions.push(
-      `Prompt caching assumes ${Math.round(CACHE_HIT_EFFICIENCY * 100)}% cache hits at $${recommendedModel.cachedInputPer1M}/MTok and ${Math.round((1 - CACHE_HIT_EFFICIENCY) * 100)}% cache writes at $${cacheWriteRate}/MTok.`
+      `Prompt caching on ${Math.round(cacheTrafficShare * 100)}% of traffic: ${cacheReadTokensM.toFixed(2)}M read tokens @ $${recommendedModel.cachedInputPer1M}/MTok + ${cacheWriteTokensM.toFixed(2)}M write tokens @ $${cacheWriteRate}/MTok (includes $${cacheWritePremium.toFixed(2)} write premium).`
     );
   }
 
-  // Step 3: Batch Pricing (applied to eligible share of post-downgrade, post-cache cost)
-  const batchFraction = clampPct(line.batchEligiblePct) / 100;
+  // Step 3: Batch Pricing
   const costAfterCache = remainingInputAfterCache + recBase.outputCost;
   let batchSavings = 0;
 
@@ -180,11 +210,15 @@ export function optimizeWorkloadLine(line: WorkloadLine): LineOptimizationResult
     unavailableLevers.push(
       `Batch pricing: ${recommendedModel.name} has no verified Batch API discount.`
     );
-  } else if (costAfterCache > 0) {
-    batchSavings =
-      costAfterCache * batchFraction * recommendedModel.batchDiscount;
+  } else if (recBase.totalCost > 0) {
+    const batchBase = recommendedModel.batchStacksWithCaching
+      ? costAfterCache
+      : recBase.totalCost;
+    batchSavings = batchBase * batchFraction * recommendedModel.batchDiscount;
     assumptions.push(
-      `Batch pricing applies ${Math.round(recommendedModel.batchDiscount * 100)}% off to ${Math.round(batchFraction * 100)}% of post-cache spend.`
+      recommendedModel.batchStacksWithCaching
+        ? `Batch pricing stacks with caching (documented by ${recommendedModel.providerName}, best-effort cache hits): ${Math.round(recommendedModel.batchDiscount * 100)}% off ${Math.round(batchFraction * 100)}% of post-cache spend.`
+        : `Conservative assumption: Batch pricing (${Math.round(recommendedModel.batchDiscount * 100)}% off ${Math.round(batchFraction * 100)}% of traffic) is applied separately from Prompt Caching because ${recommendedModel.providerName} Batch + caching stacking is not guaranteed.`
     );
   }
 
@@ -280,6 +314,7 @@ export function optimizeWorkloadLine(line: WorkloadLine): LineOptimizationResult
     batchSavings,
     routingSavings,
     totalLeverSavings,
+    cachingBreakdown,
     optimizedMonthlyCost,
     meterlineAdditionalSavings,
     meterlineFinalMonthlyCost,

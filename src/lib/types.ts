@@ -43,6 +43,8 @@ export interface ModelSpec {
   cacheWritePer1M: number | null;
   /** Batch discount fraction (e.g. 0.50 for 50% off), or 0 if not supported/unverified */
   batchDiscount: number;
+  /** Whether Batch API discounts stack with Prompt Caching per official provider docs */
+  batchStacksWithCaching: boolean;
   contextWindow: number;
   /** Task-specific quality tier (1 = economical, 2 = good enough/mid, 3 = frontier) */
   taskTiers: Record<TaskType, TaskCapabilityRank>;
@@ -95,6 +97,18 @@ export interface LineOptimizationResult {
   batchSavings: number;
   routingSavings: number;
   totalLeverSavings: number;
+  /** Transparent breakdown of prompt caching reads, writes, and write premium */
+  cachingBreakdown?: {
+    uncachedInputCost: number;
+    cacheReadCost: number;
+    cacheWriteCost: number;
+    cacheWritePremium: number;
+    totalInputAfterCache: number;
+    cacheableTokensM: number;
+    cacheReadTokensM: number;
+    cacheWriteTokensM: number;
+    appliedTrafficShare: number;
+  };
   /** Reconciles: currentMonthlyCost - totalLeverSavings */
   optimizedMonthlyCost: number;
   /** Meterline 20% committed capacity discount applied on top of optimizedMonthlyCost */

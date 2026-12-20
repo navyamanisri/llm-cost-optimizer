@@ -10,7 +10,7 @@ Source: https://developers.openai.com/api/docs/pricing — checked 2026-12-20
 - **GPT-4o** (`gpt-4o`): Input `$2.50` / Output `$10.00` / Cached Input `$1.25` / Batch `50% off`
 - **GPT-6.2 Sol** (`gpt-6.2-sol`): Input `$2.00` / Output `$10.00` / Cached Input `$0.10` / Batch `50% off`
 - **GPT-4o-mini** (`gpt-4o-mini`): Input `$0.15` / Output `$0.60` / Cached Input `$0.075` / Batch `50% off`
-- **GPT-6 Luna** (`gpt-6-luna`): Input `$0.10` / Output `$0.50` / Cached Input `$0.01` / Batch `50% off`
+- **GPT-6 Luna** (`gpt-6-luna`): Input `$0.10` / Output `$0.50` / Cached Read `$0.01` / 30-min Cache Write `$0.125` (min 1,024-token prefix) / Batch `50% off` (1.05M context; >272K uses `$0.20/$0.75`)
 
 ## Anthropic
 Source: https://platform.claude.com/docs/en/about-claude/pricing — checked 2026-12-20

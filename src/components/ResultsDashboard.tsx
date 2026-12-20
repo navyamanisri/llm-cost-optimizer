@@ -381,6 +381,17 @@ export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) 
               </span>
             </div>
 
+            {line.cachingBreakdown && (
+              <div className="mt-4 rounded-lg border border-teal-100 bg-teal-50/40 p-3.5 text-xs text-slate-700">
+                <p className="font-semibold text-slate-900">
+                  Prompt Caching Breakdown ({Math.round(line.cachingBreakdown.appliedTrafficShare * 100)}% real-time traffic eligible)
+                </p>
+                <p className="mt-1 font-mono text-[11px] text-slate-600">
+                  Uncached ({fmt(line.cachingBreakdown.uncachedInputCost)}) + Cache Reads ({line.cachingBreakdown.cacheReadTokensM.toFixed(2)}M = {fmt(line.cachingBreakdown.cacheReadCost)}) + Cache Writes ({line.cachingBreakdown.cacheWriteTokensM.toFixed(2)}M = {fmt(line.cachingBreakdown.cacheWriteCost)}, incl. {fmt(line.cachingBreakdown.cacheWritePremium)} write premium) = {fmt(line.cachingBreakdown.totalInputAfterCache)} → Net Caching Savings: {fmt(line.cachingSavings)}
+                </p>
+              </div>
+            )}
+
             {/* Top 3 Alternatives Table */}
             <div className="mt-5 overflow-x-auto">
               <table className="w-full text-left text-xs sm:text-sm">
@@ -399,10 +410,20 @@ export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) 
                   {line.topAlternatives.map((alt) => (
                     <tr key={alt.model.id}>
                       <td className="py-2.5 pr-4 font-semibold text-slate-900">
-                        {alt.model.name}{' '}
-                        <span className="font-normal text-slate-500">
-                          ({alt.model.providerName})
-                        </span>
+                        <div>
+                          {alt.model.name}{' '}
+                          <span className="font-normal text-slate-500">
+                            ({alt.model.providerName})
+                          </span>
+                        </div>
+                        <a
+                          href={alt.model.sourceUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[11px] font-normal text-teal-700 underline hover:text-teal-800"
+                        >
+                          Official pricing ({alt.model.checkedDate}) ↗
+                        </a>
                       </td>
                       <td className="py-2.5 pr-4">
                         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">

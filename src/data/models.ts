@@ -31,7 +31,8 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: 0.4,
     cacheWritePer1M: null,
     batchDiscount: 0.5,
-    contextWindow: 272000,
+    batchStacksWithCaching: false,
+    contextWindow: 1050000,
     taskTiers: {
       chat: 3,
       classification: 3,
@@ -42,7 +43,7 @@ export const MODELS: ModelSpec[] = [
     },
     sourceUrl: 'https://developers.openai.com/api/docs/pricing',
     checkedDate: '2026-12-20',
-    conditions: 'Standard context <=272K tokens; long-context multipliers apply above 272K.',
+    conditions: 'Short context <=272K tokens ($16/$60 above 272K); 50% Batch API discount.',
   },
   {
     id: 'gpt-4o',
@@ -55,6 +56,7 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: 1.25,
     cacheWritePer1M: null,
     batchDiscount: 0.5,
+    batchStacksWithCaching: false,
     contextWindow: 128000,
     taskTiers: {
       chat: 3,
@@ -79,7 +81,8 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: 0.1,
     cacheWritePer1M: null,
     batchDiscount: 0.5,
-    contextWindow: 272000,
+    batchStacksWithCaching: false,
+    contextWindow: 1050000,
     taskTiers: {
       chat: 3,
       classification: 3,
@@ -90,7 +93,7 @@ export const MODELS: ModelSpec[] = [
     },
     sourceUrl: 'https://developers.openai.com/api/docs/pricing',
     checkedDate: '2026-12-20',
-    conditions: 'Balanced mid-tier model; 95% cached-input discount verified.',
+    conditions: 'Short context <=272K tokens ($4/$15 above 272K); 95% cached-input read discount.',
   },
   {
     id: 'gpt-4o-mini',
@@ -103,6 +106,7 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: 0.075,
     cacheWritePer1M: null,
     batchDiscount: 0.5,
+    batchStacksWithCaching: false,
     contextWindow: 128000,
     taskTiers: {
       chat: 2,
@@ -125,9 +129,10 @@ export const MODELS: ModelSpec[] = [
     inputPer1M: 0.1,
     outputPer1M: 0.5,
     cachedInputPer1M: 0.01,
-    cacheWritePer1M: null,
+    cacheWritePer1M: 0.125,
     batchDiscount: 0.5,
-    contextWindow: 128000,
+    batchStacksWithCaching: false,
+    contextWindow: 1050000,
     taskTiers: {
       chat: 2,
       classification: 2,
@@ -138,7 +143,7 @@ export const MODELS: ModelSpec[] = [
     },
     sourceUrl: 'https://developers.openai.com/api/docs/pricing',
     checkedDate: '2026-12-20',
-    conditions: 'Lightweight high-speed tier; 90% cached-input discount.',
+    conditions: 'Short context <=272K ($0.20/$0.75 above 272K); 30-min cache write $0.125/MTok, min 1,024-token prefix; 50% Batch discount.',
   },
 
   // ======================== ANTHROPIC ========================
@@ -153,6 +158,7 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: 0.2,
     cacheWritePer1M: 5.0,
     batchDiscount: 0.5,
+    batchStacksWithCaching: true,
     contextWindow: 1000000,
     taskTiers: {
       chat: 3,
@@ -177,6 +183,7 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: 0.1,
     cacheWritePer1M: 2.5,
     batchDiscount: 0.5,
+    batchStacksWithCaching: true,
     contextWindow: 1000000,
     taskTiers: {
       chat: 3,
@@ -201,6 +208,7 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: 0.01,
     cacheWritePer1M: 0.125,
     batchDiscount: 0.5,
+    batchStacksWithCaching: true,
     contextWindow: 1000000,
     taskTiers: {
       chat: 2,
@@ -227,6 +235,7 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: 0.13,
     cacheWritePer1M: null,
     batchDiscount: 0.5,
+    batchStacksWithCaching: false,
     contextWindow: 1000000,
     taskTiers: {
       chat: 3,
@@ -251,6 +260,7 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: null,
     cacheWritePer1M: null,
     batchDiscount: 0.5,
+    batchStacksWithCaching: false,
     contextWindow: 1000000,
     taskTiers: {
       chat: 2,
@@ -275,6 +285,7 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: 0.01,
     cacheWritePer1M: null,
     batchDiscount: 0.5,
+    batchStacksWithCaching: false,
     contextWindow: 1000000,
     taskTiers: {
       chat: 1,
@@ -301,6 +312,7 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: 0.07,
     cacheWritePer1M: null,
     batchDiscount: 0,
+    batchStacksWithCaching: false,
     contextWindow: 256000,
     taskTiers: {
       chat: 3,
@@ -325,6 +337,7 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: 0.015,
     cacheWritePer1M: null,
     batchDiscount: 0,
+    batchStacksWithCaching: false,
     contextWindow: 128000,
     taskTiers: {
       chat: 2,
@@ -349,6 +362,7 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: null,
     cacheWritePer1M: null,
     batchDiscount: 0,
+    batchStacksWithCaching: false,
     contextWindow: 128000,
     taskTiers: {
       chat: 1,
@@ -375,6 +389,7 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: 0.044,
     cacheWritePer1M: null,
     batchDiscount: 0,
+    batchStacksWithCaching: false,
     contextWindow: 128000,
     taskTiers: {
       chat: 3,
@@ -399,6 +414,7 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: 0.006,
     cacheWritePer1M: null,
     batchDiscount: 0,
+    batchStacksWithCaching: false,
     contextWindow: 128000,
     taskTiers: {
       chat: 2,
@@ -423,6 +439,7 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: 0.003,
     cacheWritePer1M: null,
     batchDiscount: 0,
+    batchStacksWithCaching: false,
     contextWindow: 128000,
     taskTiers: {
       chat: 2,
@@ -449,6 +466,7 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: null,
     cacheWritePer1M: null,
     batchDiscount: 0.5,
+    batchStacksWithCaching: false,
     contextWindow: 131072,
     taskTiers: {
       chat: 3,
@@ -473,6 +491,7 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: 0.075,
     cacheWritePer1M: null,
     batchDiscount: 0.5,
+    batchStacksWithCaching: false,
     contextWindow: 131072,
     taskTiers: {
       chat: 2,
@@ -497,6 +516,7 @@ export const MODELS: ModelSpec[] = [
     cachedInputPer1M: 0.0375,
     cacheWritePer1M: null,
     batchDiscount: 0.5,
+    batchStacksWithCaching: false,
     contextWindow: 131072,
     taskTiers: {
       chat: 1,

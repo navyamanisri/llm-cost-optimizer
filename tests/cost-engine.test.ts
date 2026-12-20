@@ -242,4 +242,160 @@ describe('Deterministic Cost Engine', () => {
       expect(m.checkedDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
   });
+
+  it('11. verifies GPT-6 Luna caching (cache-read $0.01, cache-write $0.125, 1,024-token min) and exact reconciliation', () => {
+    // Workload with >= 1,024 repeated prefix tokens (2000 * 60% = 1200 tokens)
+    const eligible = optimizeWorkloadLine(
+      makeLine({
+        provider: 'openai',
+        modelId: 'gpt-4o',
+        monthlyRequests: 40_000,
+        avgInputTokens: 2_000,
+        avgOutputTokens: 350,
+        taskType: 'chat',
+        qualityRequirement: 'good_enough',
+        repeatedPrefixPct: 60,
+        batchEligiblePct: 0,
+      })
+    );
+    expect(eligible.recommendedModel.id).toBe('gpt-6-luna');
+    expect(eligible.recommendedModel.cacheWritePer1M).toBe(0.125);
+    expect(eligible.cachingSavings).toBeGreaterThan(0);
+    expect(
+      eligible.downgradeSavings +
+        eligible.cachingSavings +
+        eligible.batchSavings +
+        eligible.routingSavings +
+        eligible.optimizedMonthlyCost
+    ).toBeCloseTo(eligible.currentMonthlyCost, 6);
+
+    // Workload with < 1,024 repeated prefix tokens (1200 * 40% = 480 tokens)
+    const belowMinPrefix = optimizeWorkloadLine(
+      makeLine({
+        provider: 'openai',
+        modelId: 'gpt-4o',
+        monthlyRequests: 50_000,
+        avgInputTokens: 1_200,
+        avgOutputTokens: 350,
+        taskType: 'chat',
+        qualityRequirement: 'good_enough',
+        repeatedPrefixPct: 40,
+        batchEligiblePct: 0,
+      })
+    );
+    expect(belowMinPrefix.recommendedModel.id).toBe('gpt-6-luna');
+    expect(belowMinPrefix.cachingSavings).toBe(0);
+    expect(
+      belowMinPrefix.unavailableLevers.some((u) => u.includes('1,024-token'))
+    ).toBe(true);
+  });
+
+  it('12. enforces $0 OpenAI caching when 100M input has 1,000 in/req * 50% = 500 prefix tokens (< 1,024 min)', () => {
+    // 100,000 req * 1,000 input tokens = 100M input tokens; 50% prefix = 500 tokens/req (< 1,024)
+    const ineligible = optimizeWorkloadLine(
+      makeLine({
+        provider: 'openai',
+        modelId: 'gpt-6-luna',
+        monthlyRequests: 100_000,
+        avgInputTokens: 1_000,
+        avgOutputTokens: 100,
+        taskType: 'chat',
+        qualityRequirement: 'good_enough',
+        repeatedPrefixPct: 50,
+        batchEligiblePct: 0,
+      })
+    );
+
+    expect(ineligible.currentInputCost).toBeCloseTo(10.0, 6);
+    expect(ineligible.currentOutputCost).toBeCloseTo(5.0, 6);
+    expect(ineligible.currentMonthlyCost).toBeCloseTo(15.0, 6);
+    expect(ineligible.cachingSavings).toBe(0);
+    expect(ineligible.cachingBreakdown).toBeUndefined();
+    expect(ineligible.optimizedMonthlyCost).toBeCloseTo(15.0, 6);
+    expect(
+      ineligible.unavailableLevers.some((u) => u.includes('1,024-token'))
+    ).toBe(true);
+  });
+
+  it('13. reconciles eligible 100M input GPT-6 Luna (>=1,024 prefix tokens), conservative OpenAI batch separation, and Anthropic stacking', () => {
+    // 40,000 req * 2,500 input tokens = 100M input tokens; 50% prefix = 1,250 tokens/req (>= 1,024)
+    const lunaEligible = optimizeWorkloadLine(
+      makeLine({
+        provider: 'openai',
+        modelId: 'gpt-6-luna',
+        monthlyRequests: 40_000,
+        avgInputTokens: 2_500,
+        avgOutputTokens: 100,
+        taskType: 'chat',
+        qualityRequirement: 'good_enough',
+        repeatedPrefixPct: 50,
+        batchEligiblePct: 0,
+      })
+    );
+
+    // 100M input @ $0.10 = $10.00; 4M output @ $0.50 = $2.00; total current = $12.00
+    expect(lunaEligible.currentInputCost).toBeCloseTo(10.0, 6);
+    expect(lunaEligible.currentOutputCost).toBeCloseTo(2.0, 6);
+    expect(lunaEligible.currentMonthlyCost).toBeCloseTo(12.0, 6);
+
+    // Caching breakdown: 50M uncached ($5.00) + 42.5M read ($0.425) + 7.5M write ($0.9375) = $6.3625
+    expect(lunaEligible.cachingBreakdown).toBeDefined();
+    expect(lunaEligible.cachingBreakdown!.uncachedInputCost).toBeCloseTo(5.0, 6);
+    expect(lunaEligible.cachingBreakdown!.cacheReadCost).toBeCloseTo(0.425, 6);
+    expect(lunaEligible.cachingBreakdown!.cacheWriteCost).toBeCloseTo(0.9375, 6);
+    expect(lunaEligible.cachingBreakdown!.cacheWritePremium).toBeCloseTo(0.1875, 6);
+    expect(lunaEligible.cachingBreakdown!.totalInputAfterCache).toBeCloseTo(6.3625, 6);
+    expect(lunaEligible.cachingSavings).toBeCloseTo(3.6375, 6);
+    expect(lunaEligible.optimizedMonthlyCost).toBeCloseTo(8.3625, 6);
+
+    // Conservative non-stacking OpenAI Batch (40% batch -> caching on 60% real-time traffic)
+    const openAiBatch = optimizeWorkloadLine(
+      makeLine({
+        provider: 'openai',
+        modelId: 'gpt-6-luna',
+        monthlyRequests: 40_000,
+        avgInputTokens: 2_500,
+        avgOutputTokens: 100,
+        taskType: 'chat',
+        qualityRequirement: 'good_enough',
+        repeatedPrefixPct: 50,
+        batchEligiblePct: 40,
+      })
+    );
+    expect(openAiBatch.cachingSavings).toBeCloseTo(3.6375 * 0.6, 6);
+    expect(openAiBatch.batchSavings).toBeCloseTo(12.0 * 0.4 * 0.5, 6);
+    expect(
+      openAiBatch.downgradeSavings +
+        openAiBatch.cachingSavings +
+        openAiBatch.batchSavings +
+        openAiBatch.routingSavings +
+        openAiBatch.optimizedMonthlyCost
+    ).toBeCloseTo(openAiBatch.currentMonthlyCost, 6);
+
+    // Documented Anthropic stacking (Claude Haiku 5.5 on code task where it's cheapest Rank 2)
+    const anthropicStack = optimizeWorkloadLine(
+      makeLine({
+        provider: 'anthropic',
+        modelId: 'claude-haiku-5-5',
+        monthlyRequests: 40_000,
+        avgInputTokens: 2_500,
+        avgOutputTokens: 100,
+        taskType: 'code',
+        qualityRequirement: 'good_enough',
+        repeatedPrefixPct: 50,
+        batchEligiblePct: 40,
+      })
+    );
+    expect(anthropicStack.recommendedModel.id).toBe('claude-haiku-5-5');
+    // Caching applies to 100% ($3.6375), then 50% batch applies to 40% of post-cache ($8.3625 * 0.4 * 0.5 = $1.6725)
+    expect(anthropicStack.cachingSavings).toBeCloseTo(3.6375, 6);
+    expect(anthropicStack.batchSavings).toBeCloseTo(8.3625 * 0.4 * 0.5, 6);
+    expect(
+      anthropicStack.downgradeSavings +
+        anthropicStack.cachingSavings +
+        anthropicStack.batchSavings +
+        anthropicStack.routingSavings +
+        anthropicStack.optimizedMonthlyCost
+    ).toBeCloseTo(anthropicStack.currentMonthlyCost, 6);
+  });
 });
