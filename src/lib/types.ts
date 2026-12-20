@@ -22,11 +22,12 @@ export type QualityRequirement =
   | 'cheapest_that_works';
 
 /**
- * Capability rank per task type (1 = basic/smallest, 2 = solid mid-tier, 3 = frontier).
+ * Capability rank per task type (1 = economical/basic, 2 = solid mid-tier, 3 = frontier).
  */
 export type TaskCapabilityRank = 1 | 2 | 3;
 
 export interface ModelSpec {
+  /** Exact official API model ID */
   id: string;
   provider: ProviderId;
   providerName: string;
@@ -36,16 +37,18 @@ export interface ModelSpec {
   inputPer1M: number;
   /** USD per 1M output tokens */
   outputPer1M: number;
-  /** USD per 1M cached input tokens, or null if unavailable/unverified */
+  /** USD per 1M cached input read tokens, or null if unavailable/unverified */
   cachedInputPer1M: number | null;
+  /** USD per 1M cache write tokens (e.g. 5-min TTL), or null if no surcharge / unverified */
+  cacheWritePer1M: number | null;
   /** Batch discount fraction (e.g. 0.50 for 50% off), or 0 if not supported/unverified */
   batchDiscount: number;
   contextWindow: number;
-  /** Task-specific quality tier (1 = cheapest/basic, 2 = good enough/mid, 3 = frontier) */
+  /** Task-specific quality tier (1 = economical, 2 = good enough/mid, 3 = frontier) */
   taskTiers: Record<TaskType, TaskCapabilityRank>;
   sourceUrl: string;
   checkedDate: string;
-  notes?: string;
+  conditions?: string;
 }
 
 export interface WorkloadLine {
@@ -68,7 +71,9 @@ export interface WorkloadLine {
 
 export interface ModelAlternative {
   model: ModelSpec;
+  /** Base monthly cost on this model BEFORE caching, batch, and routing */
   projectedMonthlyCost: number;
+  /** Base downgrade savings vs current model BEFORE caching, batch, and routing */
   monthlySavings: number;
   qualityTierForTask: TaskCapabilityRank;
   tradeOff: string;
@@ -82,18 +87,22 @@ export interface LineOptimizationResult {
   currentInputCost: number;
   currentOutputCost: number;
   currentMonthlyCost: number;
+  /** Base monthly cost of recommendedModel after downgrade, before caching/batch/routing */
+  recommendedBaseCost: number;
   /** Sequential, non-double-counted lever savings */
   downgradeSavings: number;
   cachingSavings: number;
   batchSavings: number;
   routingSavings: number;
   totalLeverSavings: number;
+  /** Reconciles: currentMonthlyCost - totalLeverSavings */
   optimizedMonthlyCost: number;
   /** Meterline 20% committed capacity discount applied on top of optimizedMonthlyCost */
   meterlineAdditionalSavings: number;
   meterlineFinalMonthlyCost: number;
   reason: string;
   assumptions: string[];
+  unavailableLevers: string[];
   topAlternatives: ModelAlternative[];
 }
 

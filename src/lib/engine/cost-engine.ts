@@ -10,7 +10,7 @@ import {
 } from '@/lib/types';
 
 const METERLINE_COMMITTED_DISCOUNT = 0.2;
-const CACHE_HIT_EFFICIENCY = 0.85; // Conservative 85% hit rate accounting for TTL & cache writes
+const CACHE_HIT_EFFICIENCY = 0.85; // 85% cache hit, 15% cache write/refresh
 
 export function getRequiredRank(req: QualityRequirement): TaskCapabilityRank {
   switch (req) {
@@ -23,14 +23,28 @@ export function getRequiredRank(req: QualityRequirement): TaskCapabilityRank {
   }
 }
 
+function safeNonNegative(value: number): number {
+  if (!Number.isFinite(value) || value < 0) return 0;
+  return value;
+}
+
+function clampPct(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(100, Math.max(0, value));
+}
+
 export function calculateModelBaseCost(
   model: ModelSpec,
   monthlyRequests: number,
   avgInputTokens: number,
   avgOutputTokens: number
 ): { inputCost: number; outputCost: number; totalCost: number } {
-  const inputTokensM = (monthlyRequests * avgInputTokens) / 1_000_000;
-  const outputTokensM = (monthlyRequests * avgOutputTokens) / 1_000_000;
+  const reqs = safeNonNegative(monthlyRequests);
+  const inTok = safeNonNegative(avgInputTokens);
+  const outTok = safeNonNegative(avgOutputTokens);
+
+  const inputTokensM = (reqs * inTok) / 1_000_000;
+  const outputTokensM = (reqs * outTok) / 1_000_000;
   const inputCost = inputTokensM * model.inputPer1M;
   const outputCost = outputTokensM * model.outputPer1M;
   return {
@@ -38,11 +52,6 @@ export function calculateModelBaseCost(
     outputCost,
     totalCost: inputCost + outputCost,
   };
-}
-
-function clampPct(value: number): number {
-  if (!Number.isFinite(value)) return 0;
-  return Math.min(100, Math.max(0, value));
 }
 
 function getRoutingSplit(req: QualityRequirement): number {
@@ -68,7 +77,7 @@ function buildTradeOffNote(
   }
   const speedNote =
     candidate.provider === 'groq'
-      ? 'Ultra-low latency open-weight inference'
+      ? 'High-throughput open-weight inference'
       : candidate.tier === 'smallest'
         ? 'Lowest cost & fast response'
         : candidate.tier === 'mid-tier'
@@ -79,13 +88,11 @@ function buildTradeOffNote(
 
 export function optimizeWorkloadLine(line: WorkloadLine): LineOptimizationResult {
   const currentModel = getModelById(line.modelId) ?? MODELS[0];
-  const baseCurrent = calculateModelBaseCost(
-    currentModel,
-    line.monthlyRequests,
-    line.avgInputTokens,
-    line.avgOutputTokens
-  );
+  const reqs = safeNonNegative(line.monthlyRequests);
+  const inTok = safeNonNegative(line.avgInputTokens);
+  const outTok = safeNonNegative(line.avgOutputTokens);
 
+  const baseCurrent = calculateModelBaseCost(currentModel, reqs, inTok, outTok);
   const requiredRank = getRequiredRank(line.qualityRequirement);
 
   // Eligible models meeting the task-specific quality threshold
@@ -93,12 +100,7 @@ export function optimizeWorkloadLine(line: WorkloadLine): LineOptimizationResult
     (m) => m.taskTiers[line.taskType] >= requiredRank
   ).map((m) => ({
     model: m,
-    cost: calculateModelBaseCost(
-      m,
-      line.monthlyRequests,
-      line.avgInputTokens,
-      line.avgOutputTokens
-    ),
+    cost: calculateModelBaseCost(m, reqs, inTok, outTok),
   }));
 
   eligibleModels.sort((a, b) => a.cost.totalCost - b.cost.totalCost);
@@ -120,85 +122,113 @@ export function optimizeWorkloadLine(line: WorkloadLine): LineOptimizationResult
     0,
     baseCurrent.totalCost - recBase.totalCost
   );
+  const recommendedBaseCost = recBase.totalCost;
 
-  // Remaining costs on the recommended model (prevents double-counting!)
-  let remainingInputAfterCache = recBase.inputCost;
-  const remainingOutputBase = recBase.outputCost;
+  const unavailableLevers: string[] = [];
+  const assumptions: string[] = [
+    'Sequential waterfall: Downgrade -> Prompt Caching -> Batch Pricing -> Smart Routing -> Meterline 20% (prevents double-counting).',
+  ];
 
-  // Step 2: Prompt Caching (applied ONLY to recommendedModel's input cost)
+  // Step 2: Prompt Caching (applied ONLY to recommendedModel's input tokens, including cache-write cost)
   const prefixFraction = clampPct(line.repeatedPrefixPct) / 100;
   let cachingSavings = 0;
-  if (
-    prefixFraction > 0 &&
-    recommendedModel.cachedInputPer1M !== null &&
-    recommendedModel.cachedInputPer1M < recommendedModel.inputPer1M
+  let remainingInputAfterCache = recBase.inputCost;
+
+  if (prefixFraction === 0) {
+    unavailableLevers.push('Prompt caching: 0% repeated prefix specified.');
+  } else if (
+    recommendedModel.cachedInputPer1M === null ||
+    recommendedModel.cachedInputPer1M >= recommendedModel.inputPer1M
   ) {
-    const discountRatio =
-      1 - recommendedModel.cachedInputPer1M / recommendedModel.inputPer1M;
-    cachingSavings =
-      recBase.inputCost *
+    unavailableLevers.push(
+      `Prompt caching: ${recommendedModel.name} has no verified cached-input rate in our catalog.`
+    );
+  } else if (recBase.inputCost > 0) {
+    const inputTokensM = (reqs * inTok) / 1_000_000;
+    const uncachedInputCost = recBase.inputCost * (1 - prefixFraction);
+    const cacheReadCost =
+      inputTokensM *
       prefixFraction *
       CACHE_HIT_EFFICIENCY *
-      discountRatio;
+      recommendedModel.cachedInputPer1M;
+    const cacheWriteRate =
+      recommendedModel.cacheWritePer1M ?? recommendedModel.inputPer1M;
+    const cacheWriteCost =
+      inputTokensM *
+      prefixFraction *
+      (1 - CACHE_HIT_EFFICIENCY) *
+      cacheWriteRate;
+
+    const totalInputAfterCache =
+      uncachedInputCost + cacheReadCost + cacheWriteCost;
+    cachingSavings = Math.max(0, recBase.inputCost - totalInputAfterCache);
     remainingInputAfterCache = Math.max(0, recBase.inputCost - cachingSavings);
+
+    assumptions.push(
+      `Prompt caching assumes ${Math.round(CACHE_HIT_EFFICIENCY * 100)}% cache hits at $${recommendedModel.cachedInputPer1M}/MTok and ${Math.round((1 - CACHE_HIT_EFFICIENCY) * 100)}% cache writes at $${cacheWriteRate}/MTok.`
+    );
   }
 
   // Step 3: Batch Pricing (applied to eligible share of post-downgrade, post-cache cost)
   const batchFraction = clampPct(line.batchEligiblePct) / 100;
-  const costAfterCache = remainingInputAfterCache + remainingOutputBase;
+  const costAfterCache = remainingInputAfterCache + recBase.outputCost;
   let batchSavings = 0;
-  if (batchFraction > 0 && recommendedModel.batchDiscount > 0) {
+
+  if (batchFraction === 0) {
+    unavailableLevers.push('Batch pricing: 0% batch-eligible traffic specified.');
+  } else if (recommendedModel.batchDiscount <= 0) {
+    unavailableLevers.push(
+      `Batch pricing: ${recommendedModel.name} has no verified Batch API discount.`
+    );
+  } else if (costAfterCache > 0) {
     batchSavings =
       costAfterCache * batchFraction * recommendedModel.batchDiscount;
+    assumptions.push(
+      `Batch pricing applies ${Math.round(recommendedModel.batchDiscount * 100)}% off to ${Math.round(batchFraction * 100)}% of post-cache spend.`
+    );
   }
 
-  // Step 4: Routing (applied ONLY to non-batched traffic when not already on cheapest small model)
+  // Step 4: Smart Routing (only routes to models that ALSO meet requiredRank)
   const routingSplit = getRoutingSplit(line.qualityRequirement);
   let routingSavings = 0;
   const nonBatchedCostAfterCache = costAfterCache * (1 - batchFraction);
 
-  if (routingSplit > 0 && nonBatchedCostAfterCache > 0) {
-    const smallestModels = MODELS.filter(
-      (m) => m.taskTiers[line.taskType] >= 1
-    ).sort(
-      (a, b) =>
-        calculateModelBaseCost(
-          a,
-          line.monthlyRequests,
-          line.avgInputTokens,
-          line.avgOutputTokens
-        ).totalCost -
-        calculateModelBaseCost(
-          b,
-          line.monthlyRequests,
-          line.avgInputTokens,
-          line.avgOutputTokens
-        ).totalCost
+  if (routingSplit === 0) {
+    unavailableLevers.push(
+      'Smart routing: disabled because quality requirement is "Must stay frontier".'
     );
-    const smallModel = smallestModels[0];
-    if (smallModel && smallModel.id !== recommendedModel.id) {
-      const smallCost = calculateModelBaseCost(
-        smallModel,
-        line.monthlyRequests,
-        line.avgInputTokens,
-        line.avgOutputTokens
-      ).totalCost;
-      if (smallCost < recBase.totalCost && recBase.totalCost > 0) {
-        const relativeReduction = 1 - smallCost / recBase.totalCost;
-        routingSavings =
-          nonBatchedCostAfterCache * routingSplit * relativeReduction;
-      }
+  } else if (nonBatchedCostAfterCache > 0) {
+    const cheapestQualitySafe = eligibleModels[0];
+    if (
+      cheapestQualitySafe &&
+      cheapestQualitySafe.model.id !== recommendedModel.id &&
+      cheapestQualitySafe.cost.totalCost < recBase.totalCost &&
+      recBase.totalCost > 0
+    ) {
+      const relativeReduction =
+        1 - cheapestQualitySafe.cost.totalCost / recBase.totalCost;
+      routingSavings =
+        nonBatchedCostAfterCache * routingSplit * relativeReduction;
+      assumptions.push(
+        `Smart routing sends ${Math.round(routingSplit * 100)}% of real-time traffic to ${cheapestQualitySafe.model.name} (meets quality threshold).`
+      );
+    } else {
+      unavailableLevers.push(
+        `Smart routing: ${recommendedModel.name} is already the lowest-cost model meeting your quality threshold.`
+      );
     }
   }
 
-  const totalLeverSavings =
-    downgradeSavings + cachingSavings + batchSavings + routingSavings;
+  const totalLeverSavings = Math.min(
+    baseCurrent.totalCost,
+    downgradeSavings + cachingSavings + batchSavings + routingSavings
+  );
   const optimizedMonthlyCost = Math.max(
     0,
     baseCurrent.totalCost - totalLeverSavings
   );
 
-  // Step 5: Meterline 20% committed capacity (shown separately)
+  // Step 5: Meterline 20% committed capacity (assumed commercial offer, shown separately)
   const meterlineAdditionalSavings =
     optimizedMonthlyCost * METERLINE_COMMITTED_DISCOUNT;
   const meterlineFinalMonthlyCost = Math.max(
@@ -206,7 +236,7 @@ export function optimizeWorkloadLine(line: WorkloadLine): LineOptimizationResult
     optimizedMonthlyCost - meterlineAdditionalSavings
   );
 
-  // Top 3 alternatives
+  // Top 3 alternatives (base cost before caching/batch/routing)
   const topAlternatives: ModelAlternative[] = eligibleModels
     .slice(0, 3)
     .map((entry) => ({
@@ -221,37 +251,19 @@ export function optimizeWorkloadLine(line: WorkloadLine): LineOptimizationResult
       ),
     }));
 
-  // One-sentence human-readable reason
   const taskLabel = TASK_TYPE_LABELS[line.taskType].toLowerCase();
   let reason = '';
   if (recommendedModel.id !== currentModel.id) {
-    reason = `Switch ${taskLabel} from ${currentModel.name} to ${recommendedModel.name} to meet your quality requirement at a lower per-token rate`;
+    reason = `Switch ${taskLabel} from ${currentModel.name} to ${recommendedModel.name} (base cost $${recommendedBaseCost.toFixed(2)}/mo) to meet your quality requirement at a lower per-token rate`;
     if (cachingSavings > 0 || batchSavings > 0) {
-      reason += ', combined with prompt caching and batch discounts on remaining traffic.';
+      reason += `, then apply caching/batching to reach $${optimizedMonthlyCost.toFixed(2)}/mo.`;
     } else {
       reason += '.';
     }
   } else if (totalLeverSavings > 0) {
-    reason = `Keep ${currentModel.name} for ${taskLabel} and capture savings via caching, batching, or routing.`;
+    reason = `Keep ${currentModel.name} for ${taskLabel} and capture $${totalLeverSavings.toFixed(2)}/mo via caching and batching.`;
   } else {
     reason = `${currentModel.name} is already the most cost-effective choice for your ${taskLabel} quality requirement.`;
-  }
-
-  const assumptions: string[] = [
-    `Levers applied sequentially: Downgrade -> Prompt Caching (${Math.round(CACHE_HIT_EFFICIENCY * 100)}% hit efficiency) -> Batch -> Routing -> Meterline 20%.`,
-  ];
-  if (routingSavings > 0) {
-    assumptions.push(
-      `Routing assumes ${Math.round(routingSplit * 100)}% of real-time requests are simple enough for a small model.`
-    );
-  }
-  if (
-    prefixFraction > 0 &&
-    recommendedModel.cachedInputPer1M === null
-  ) {
-    assumptions.push(
-      `Prompt caching not applied: ${recommendedModel.name} has no verified cached-input rate in our catalog.`
-    );
   }
 
   return {
@@ -262,6 +274,7 @@ export function optimizeWorkloadLine(line: WorkloadLine): LineOptimizationResult
     currentInputCost: baseCurrent.inputCost,
     currentOutputCost: baseCurrent.outputCost,
     currentMonthlyCost: baseCurrent.totalCost,
+    recommendedBaseCost,
     downgradeSavings,
     cachingSavings,
     batchSavings,
@@ -272,6 +285,7 @@ export function optimizeWorkloadLine(line: WorkloadLine): LineOptimizationResult
     meterlineFinalMonthlyCost,
     reason,
     assumptions,
+    unavailableLevers,
     topAlternatives,
   };
 }

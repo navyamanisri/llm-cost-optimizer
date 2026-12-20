@@ -73,6 +73,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (!result.ok || !result.workloads) {
+    const isDev = process.env.NODE_ENV === 'development';
     return NextResponse.json(
       {
         ok: false,
@@ -80,6 +81,14 @@ export async function POST(req: NextRequest) {
         error:
           result.error ??
           'Could not parse workload automatically. Please use the manual form.',
+        ...(isDev && result.diagnosticCategory
+          ? {
+              diagnostic: {
+                category: result.diagnosticCategory,
+                detail: result.diagnosticDetail,
+              },
+            }
+          : {}),
       },
       { status: 200 }
     );
