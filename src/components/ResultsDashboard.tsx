@@ -35,15 +35,20 @@ function fmt(amount: number): string {
 interface ResultsDashboardProps {
   workloads: WorkloadLine[];
   summary: OptimizationSummary;
+  isStale?: boolean;
 }
 
-export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) {
+export function ResultsDashboard({
+  workloads,
+  summary,
+  isStale = false,
+}: ResultsDashboardProps) {
   const [email, setEmail] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [role, setRole] = useState('');
   const [spendBand, setSpendBand] = useState('');
   const [wantsPriceAlerts, setWantsPriceAlerts] = useState(
-    summary.isAlreadyEfficient
+    summary.savingsTier !== 'meaningful'
   );
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -52,6 +57,7 @@ export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) 
     publicSlug: string;
     emailStatus: string;
     storageMode: string;
+    deduplicated?: boolean;
   } | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -105,6 +111,7 @@ export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) 
           publicSlug: data.publicSlug,
           emailStatus: data.emailStatus,
           storageMode: data.storageMode,
+          deduplicated: Boolean(data.deduplicated),
         });
       }
     } catch {
@@ -123,6 +130,20 @@ export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) 
 
   return (
     <div id="results" className="mt-12 space-y-8">
+      {isStale && (
+        <div
+          role="status"
+          className="flex items-center gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+          <span>
+            You edited your workload inputs. Click{' '}
+            <strong>Calculate Savings</strong> above to refresh these results
+            before saving or sharing.
+          </span>
+        </div>
+      )}
+
       {/* Headline Summary Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -212,21 +233,39 @@ export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) 
         </div>
       </div>
 
-      {/* Honest low-savings notice OR Meterline >$1,000/mo offer */}
-      {summary.isAlreadyEfficient ? (
+      {/* Honest negligible (<$1) vs modest (<$50) savings notice */}
+      {summary.savingsTier === 'negligible' ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-6">
           <div className="flex items-start gap-3">
             <Bell className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
             <div>
               <h3 className="text-base font-bold text-amber-950">
-                Your stack is already cost-efficient ({fmt(summary.totalMonthlySavings)}/mo potential)
+                No meaningful optimization opportunity found ({fmt(summary.totalMonthlySavings)}/mo)
               </h3>
               <p className="mt-1 text-sm text-amber-900">
-                With less than $50/month in list-price savings, switching models
-                or re-architecting now likely isn&apos;t worth the engineering
-                effort. Sign up below for{' '}
-                <strong>price-change alerts</strong> and we&apos;ll notify you
-                when providers drop rates for your stack.
+                Your current model and configuration are already at or near the
+                lowest verified cost for your quality requirement. We don&apos;t
+                invent savings—sign up below for{' '}
+                <strong>price-change alerts</strong> when providers drop rates.
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : summary.savingsTier === 'low' ? (
+        <div className="rounded-xl border border-sky-200 bg-sky-50 p-6">
+          <div className="flex items-start gap-3">
+            <Bell className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" aria-hidden="true" />
+            <div>
+              <h3 className="text-base font-bold text-sky-950">
+                Modest savings available: {fmt(summary.totalMonthlySavings)}/mo (
+                {summary.savingsPercentage.toFixed(1)}% reduction)
+              </h3>
+              <p className="mt-1 text-sm text-sky-900">
+                You can save {fmt(summary.totalAnnualSavings)}/year with the
+                changes below. Because total monthly savings are under $50,
+                migration effort may outweigh the immediate dollar gain unless
+                your request volume grows—you can also enable{' '}
+                <strong>price-change alerts</strong> below.
               </p>
             </div>
           </div>
@@ -283,7 +322,11 @@ export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) 
           </span>
         </div>
 
-        <div className="mt-6 h-64 w-full">
+        <div
+          className="mt-6 h-64 w-full"
+          role="img"
+          aria-label="Bar chart showing monthly savings contribution by optimization lever"
+        >
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={chartData}
@@ -585,14 +628,16 @@ export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) 
           <div className="sm:col-span-2">
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || isStale}
               className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700 disabled:opacity-60"
             >
               <Mail className="h-4 w-4" aria-hidden="true" />
               <span>
                 {saving
                   ? 'Saving Report...'
-                  : 'Generate Shareable Report Link'}
+                  : isStale
+                    ? 'Recalculate Above Before Saving'
+                    : 'Generate Shareable Report Link'}
               </span>
             </button>
           </div>
@@ -640,11 +685,13 @@ export function ResultsDashboard({ workloads, summary }: ResultsDashboardProps) 
               Email:{' '}
               {savedReport.emailStatus === 'sent'
                 ? 'Sent via Resend'
-                : savedReport.emailStatus === 'skipped_no_key'
-                  ? 'Skipped (RESEND_API_KEY not configured)'
-                  : savedReport.emailStatus === 'skipped_no_email'
-                    ? 'No email entered'
-                    : 'Delivery failed (link still active above)'}
+                : savedReport.emailStatus === 'skipped_duplicate'
+                  ? 'Already sent for this report'
+                  : savedReport.emailStatus === 'skipped_no_key'
+                    ? 'Skipped (RESEND_API_KEY not configured)'
+                    : savedReport.emailStatus === 'skipped_no_email'
+                      ? 'No email entered'
+                      : 'Delivery failed (link still active above)'}
             </p>
           </div>
         )}

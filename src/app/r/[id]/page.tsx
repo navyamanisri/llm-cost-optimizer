@@ -9,6 +9,7 @@ function formatCurrency(amount: number): string {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
+    minimumFractionDigits: amount < 100 && amount > 0 ? 2 : 0,
     maximumFractionDigits: amount >= 100 ? 0 : 2,
   }).format(amount);
 }
@@ -93,7 +94,7 @@ async function ReportContent({
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <p className="text-sm font-medium text-slate-500">
-            Optimized Monthly Spend
+            Optimized (Before Meterline)
           </p>
           <p className="mt-2 text-3xl font-bold text-teal-700">
             {formatCurrency(result.totalOptimizedMonthly)}
@@ -109,6 +110,38 @@ async function ReportContent({
           <p className="mt-1 text-xs text-teal-700">
             {formatCurrency(result.totalMonthlySavings)} saved / month
           </p>
+        </div>
+      </section>
+
+      {/* Sequential Cost Reconciliation */}
+      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="text-sm font-bold text-slate-900">
+          Sequential Cost Reconciliation (Zero Double-Counting)
+        </h2>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+          <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-900">
+            Current: {formatCurrency(result.totalCurrentMonthly)}
+          </span>
+          <span className="text-slate-400">−</span>
+          <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-slate-700">
+            Downgrade: {formatCurrency(result.leverBreakdown.downgrade)}
+          </span>
+          <span className="text-slate-400">−</span>
+          <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-slate-700">
+            Caching: {formatCurrency(result.leverBreakdown.caching)}
+          </span>
+          <span className="text-slate-400">−</span>
+          <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-slate-700">
+            Batch: {formatCurrency(result.leverBreakdown.batch)}
+          </span>
+          <span className="text-slate-400">−</span>
+          <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-slate-700">
+            Routing: {formatCurrency(result.leverBreakdown.routing)}
+          </span>
+          <span className="text-slate-400">=</span>
+          <span className="rounded-lg bg-teal-700 px-3 py-1.5 font-bold text-white">
+            Optimized: {formatCurrency(result.totalOptimizedMonthly)}
+          </span>
         </div>
       </section>
 

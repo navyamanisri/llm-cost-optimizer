@@ -1,7 +1,12 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
 import { optimizeWorkloads } from '@/lib/engine/cost-engine';
-import { checkRateLimit } from '@/lib/security/rate-limit';
+import {
+  checkRateLimit,
+  getRecentDuplicateReport,
+  recordRecentReport,
+} from '@/lib/security/rate-limit';
 import { saveReport } from '@/lib/storage/reports';
 import { LeadCaptureSchema } from '@/lib/validation/schemas';
 
@@ -45,6 +50,27 @@ export async function POST(req: NextRequest) {
   const { workloads, email, companyName, role, spendBand, wantsPriceAlerts } =
     validated.data;
 
+  const baseUrl =
+    process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin || 'http://localhost:3000';
+
+  const fingerprint = crypto
+    .createHash('sha256')
+    .update(JSON.stringify({ ip, workloads, email, companyName, role, spendBand }))
+    .digest('hex');
+
+  const duplicate = getRecentDuplicateReport(fingerprint);
+  if (duplicate) {
+    const reportUrl = `${baseUrl.replace(/\/$/, '')}/r/${duplicate.publicSlug}`;
+    return NextResponse.json({
+      ok: true,
+      publicSlug: duplicate.publicSlug,
+      reportUrl,
+      storageMode: duplicate.storageMode,
+      emailStatus: email ? 'skipped_duplicate' : 'skipped_no_email',
+      deduplicated: true,
+    });
+  }
+
   // Deterministic recalculation server-side so client cannot spoof savings
   const result = optimizeWorkloads(workloads);
 
@@ -58,8 +84,8 @@ export async function POST(req: NextRequest) {
     wantsPriceAlerts,
   });
 
-  const baseUrl =
-    process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin || 'http://localhost:3000';
+  recordRecentReport(fingerprint, publicSlug, storageMode);
+
   const reportUrl = `${baseUrl.replace(/\/$/, '')}/r/${publicSlug}`;
 
   let emailStatus: 'sent' | 'skipped_no_email' | 'skipped_no_key' | 'failed' =

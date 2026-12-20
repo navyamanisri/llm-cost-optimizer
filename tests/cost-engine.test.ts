@@ -202,8 +202,8 @@ describe('Deterministic Cost Engine', () => {
     );
   });
 
-  it('9. flags already-efficient workloads (< $50/mo savings) honestly', () => {
-    const tiny = optimizeWorkloads([
+  it('9. distinguishes negligible (<$1), low ($1-$50), and meaningful (>=$50) savings tiers honestly', () => {
+    const negligible = optimizeWorkloads([
       makeLine({
         provider: 'groq',
         modelId: 'openai/gpt-oss-20b',
@@ -214,8 +214,26 @@ describe('Deterministic Cost Engine', () => {
         qualityRequirement: 'cheapest_that_works',
       }),
     ]);
-    expect(tiny.isAlreadyEfficient).toBe(true);
-    expect(tiny.qualifiesForMeterlineBanner).toBe(false);
+    expect(negligible.savingsTier).toBe('negligible');
+    expect(negligible.isAlreadyEfficient).toBe(true);
+    expect(negligible.qualifiesForMeterlineBanner).toBe(false);
+
+    // Positive savings between $1 and $50/mo (e.g. ~$24/mo) must be 'low', NOT 'negligible'
+    const lowSavings = optimizeWorkloads([
+      makeLine({
+        provider: 'openai',
+        modelId: 'gpt-4o',
+        monthlyRequests: 10_000,
+        avgInputTokens: 500,
+        avgOutputTokens: 150,
+        taskType: 'chat',
+        qualityRequirement: 'good_enough',
+      }),
+    ]);
+    expect(lowSavings.totalMonthlySavings).toBeGreaterThanOrEqual(1);
+    expect(lowSavings.totalMonthlySavings).toBeLessThan(50);
+    expect(lowSavings.savingsTier).toBe('low');
+    expect(lowSavings.isAlreadyEfficient).toBe(false);
   });
 
   it('10. validates catalog integrity: all 6 providers have flagship, mid-tier, smallest, and official URLs', () => {

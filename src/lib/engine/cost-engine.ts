@@ -364,6 +364,13 @@ export function optimizeWorkloads(
     0
   );
 
+  const savingsTier =
+    totalMonthlySavings < 1
+      ? 'negligible'
+      : totalMonthlySavings < 50
+        ? 'low'
+        : 'meaningful';
+
   return {
     totalCurrentMonthly,
     totalOptimizedMonthly,
@@ -374,7 +381,8 @@ export function optimizeWorkloads(
     totalMeterlineAdditionalSavings,
     totalMeterlineFinalMonthly,
     lines,
-    isAlreadyEfficient: totalMonthlySavings < 50,
+    savingsTier,
+    isAlreadyEfficient: savingsTier === 'negligible',
     qualifiesForMeterlineBanner: totalMonthlySavings >= 1000,
   };
 }

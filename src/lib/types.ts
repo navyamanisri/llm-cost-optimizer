@@ -120,6 +120,8 @@ export interface LineOptimizationResult {
   topAlternatives: ModelAlternative[];
 }
 
+export type SavingsTier = 'negligible' | 'low' | 'meaningful';
+
 export interface OptimizationSummary {
   totalCurrentMonthly: number;
   totalOptimizedMonthly: number;
@@ -135,7 +137,9 @@ export interface OptimizationSummary {
   totalMeterlineAdditionalSavings: number;
   totalMeterlineFinalMonthly: number;
   lines: LineOptimizationResult[];
-  /** True when totalMonthlySavings < 50 */
+  /** Granular savings classification: negligible (<$1), low ($1-$50), meaningful (>=$50) */
+  savingsTier: SavingsTier;
+  /** True only when savings are negligible (< $1/mo) */
   isAlreadyEfficient: boolean;
   /** True when totalMonthlySavings >= 1000 */
   qualifiesForMeterlineBanner: boolean;

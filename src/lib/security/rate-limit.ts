@@ -73,11 +73,44 @@ export function recordLlmSpend(
   outputTokens: number
 ): number {
   rollDateIfNeeded();
-  // Gemini 2.5 Flash pricing: $0.30 / 1M input, $2.50 / 1M output
+  // Gemini 3.5 Flash-Lite pricing: $0.30 / 1M input, $2.50 / 1M output
   const cost =
     (inputTokens / 1_000_000) * 0.3 + (outputTokens / 1_000_000) * 2.5;
   dailySpend.spentUsd += cost;
   return cost;
+}
+
+interface RecentReportEntry {
+  publicSlug: string;
+  storageMode: 'supabase' | 'memory';
+  expiresAt: number;
+}
+
+const recentSubmissions = new Map<string, RecentReportEntry>();
+
+export function getRecentDuplicateReport(
+  fingerprint: string
+): { publicSlug: string; storageMode: 'supabase' | 'memory' } | null {
+  const now = Date.now();
+  const entry = recentSubmissions.get(fingerprint);
+  if (!entry || now > entry.expiresAt) {
+    recentSubmissions.delete(fingerprint);
+    return null;
+  }
+  return { publicSlug: entry.publicSlug, storageMode: entry.storageMode };
+}
+
+export function recordRecentReport(
+  fingerprint: string,
+  publicSlug: string,
+  storageMode: 'supabase' | 'memory',
+  ttlMs = 60_000
+): void {
+  recentSubmissions.set(fingerprint, {
+    publicSlug,
+    storageMode,
+    expiresAt: Date.now() + ttlMs,
+  });
 }
 
 export function getDailySpendStatus(): {

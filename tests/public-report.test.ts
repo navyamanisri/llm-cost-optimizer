@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
+import { POST } from '@/app/api/reports/route';
 import { GET } from '@/app/api/reports/[id]/route';
 import { optimizeWorkloads } from '@/lib/engine/cost-engine';
 import {
@@ -91,5 +92,63 @@ describe('Public Report Access & Privacy', () => {
       params: Promise.resolve({ id: 'nonexistent99' }),
     });
     expect(res.status).toBe(404);
+  });
+
+  it('4. deduplicates identical POST /api/reports submissions within 60s and rejects invalid payloads', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
+    vi.stubEnv('RESEND_API_KEY', '');
+
+    const payload = {
+      email: 'dedup-test@example.com',
+      companyName: 'Dedup Co',
+      workloads: [
+        {
+          id: 'w-dedup-1',
+          label: 'Chat',
+          provider: 'openai',
+          modelId: 'gpt-4o',
+          monthlyRequests: 25_000,
+          avgInputTokens: 1_000,
+          avgOutputTokens: 200,
+          taskType: 'chat',
+          qualityRequirement: 'good_enough',
+          repeatedPrefixPct: 0,
+          batchEligiblePct: 0,
+        },
+      ],
+    };
+
+    const req1 = new NextRequest('http://localhost:3000/api/reports', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-real-ip': '10.0.0.99' },
+      body: JSON.stringify(payload),
+    });
+    const res1 = await POST(req1);
+    expect(res1.status).toBe(200);
+    const json1 = await res1.json();
+    expect(json1.ok).toBe(true);
+    expect(json1.deduplicated).toBeUndefined();
+
+    const req2 = new NextRequest('http://localhost:3000/api/reports', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-real-ip': '10.0.0.99' },
+      body: JSON.stringify(payload),
+    });
+    const res2 = await POST(req2);
+    expect(res2.status).toBe(200);
+    const json2 = await res2.json();
+    expect(json2.ok).toBe(true);
+    expect(json2.deduplicated).toBe(true);
+    expect(json2.publicSlug).toBe(json1.publicSlug);
+    expect(json2.emailStatus).toBe('skipped_duplicate');
+
+    const badReq = new NextRequest('http://localhost:3000/api/reports', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-real-ip': '10.0.0.99' },
+      body: '{bad-json',
+    });
+    const badRes = await POST(badReq);
+    expect(badRes.status).toBe(400);
   });
 });

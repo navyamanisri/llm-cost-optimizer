@@ -13,6 +13,7 @@ import {
   MODELS,
   PROVIDERS,
   TASK_TYPE_LABELS,
+  getModelById,
   getModelsByProvider,
 } from '@/data/models';
 import { optimizeWorkloads } from '@/lib/engine/cost-engine';
@@ -63,6 +64,7 @@ export function WorkloadOptimizer() {
 
   // Results state
   const [summary, setSummary] = useState<OptimizationSummary | null>(null);
+  const [isStale, setIsStale] = useState(false);
 
   // Load persisted form state on mount (avoiding synchronous setState in effect)
   useEffect(() => {
@@ -72,7 +74,13 @@ export function WorkloadOptimizer() {
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            setWorkloads(parsed);
+            const migrated = parsed.map((line: WorkloadLine) => {
+              if (getModelById(line.modelId)) return line;
+              const fallback =
+                getModelsByProvider(line.provider)[0] ?? MODELS[0];
+              return { ...line, provider: fallback.provider, modelId: fallback.id };
+            });
+            setWorkloads(migrated);
           }
         }
       } catch {
@@ -146,6 +154,7 @@ export function WorkloadOptimizer() {
     setWorkloads((prev) =>
       prev.map((line) => (line.id === id ? { ...line, ...patch } : line))
     );
+    if (summary) setIsStale(true);
   }
 
   function handleProviderChange(id: string, provider: ProviderId) {
@@ -159,17 +168,20 @@ export function WorkloadOptimizer() {
       ...prev,
       createDefaultLine(prev.length + 1, `line-${Date.now()}-${prev.length + 1}`),
     ]);
+    if (summary) setIsStale(true);
   }
 
   function removeLine(id: string) {
     if (workloads.length <= 1) return;
     setWorkloads((prev) => prev.filter((l) => l.id !== id));
+    if (summary) setIsStale(true);
   }
 
   function handleCalculate(e: React.FormEvent) {
     e.preventDefault();
     const res = optimizeWorkloads(workloads);
     setSummary(res);
+    setIsStale(false);
     setTimeout(() => {
       document
         .getElementById('results')
@@ -311,11 +323,15 @@ export function WorkloadOptimizer() {
 
                 <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">
+                    <label
+                      htmlFor={`${line.id}-provider`}
+                      className="block text-xs font-semibold text-slate-700"
+                    >
                       Provider
                       <InferredBadge field="provider" />
                     </label>
                     <select
+                      id={`${line.id}-provider`}
                       value={line.provider}
                       onChange={(e) =>
                         handleProviderChange(
@@ -334,11 +350,15 @@ export function WorkloadOptimizer() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">
+                    <label
+                      htmlFor={`${line.id}-model`}
+                      className="block text-xs font-semibold text-slate-700"
+                    >
                       Current Model
                       <InferredBadge field="modelId" />
                     </label>
                     <select
+                      id={`${line.id}-model`}
                       value={line.modelId}
                       onChange={(e) =>
                         updateLine(line.id, { modelId: e.target.value })
@@ -354,11 +374,15 @@ export function WorkloadOptimizer() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">
+                    <label
+                      htmlFor={`${line.id}-task`}
+                      className="block text-xs font-semibold text-slate-700"
+                    >
                       Task Type
                       <InferredBadge field="taskType" />
                     </label>
                     <select
+                      id={`${line.id}-task`}
                       value={line.taskType}
                       onChange={(e) =>
                         updateLine(line.id, {
@@ -376,11 +400,15 @@ export function WorkloadOptimizer() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">
+                    <label
+                      htmlFor={`${line.id}-quality`}
+                      className="block text-xs font-semibold text-slate-700"
+                    >
                       Quality Requirement
                       <InferredBadge field="qualityRequirement" />
                     </label>
                     <select
+                      id={`${line.id}-quality`}
                       value={line.qualityRequirement}
                       onChange={(e) =>
                         updateLine(line.id, {
@@ -401,11 +429,15 @@ export function WorkloadOptimizer() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">
+                    <label
+                      htmlFor={`${line.id}-requests`}
+                      className="block text-xs font-semibold text-slate-700"
+                    >
                       Monthly Requests
                       <InferredBadge field="monthlyRequests" />
                     </label>
                     <input
+                      id={`${line.id}-requests`}
                       type="number"
                       min={1}
                       required
@@ -420,11 +452,15 @@ export function WorkloadOptimizer() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">
+                    <label
+                      htmlFor={`${line.id}-input-tokens`}
+                      className="block text-xs font-semibold text-slate-700"
+                    >
                       Avg Input Tokens / Req
                       <InferredBadge field="avgInputTokens" />
                     </label>
                     <input
+                      id={`${line.id}-input-tokens`}
                       type="number"
                       min={1}
                       required
@@ -442,11 +478,15 @@ export function WorkloadOptimizer() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">
+                    <label
+                      htmlFor={`${line.id}-output-tokens`}
+                      className="block text-xs font-semibold text-slate-700"
+                    >
                       Avg Output Tokens / Req
                       <InferredBadge field="avgOutputTokens" />
                     </label>
                     <input
+                      id={`${line.id}-output-tokens`}
                       type="number"
                       min={1}
                       required
@@ -463,6 +503,7 @@ export function WorkloadOptimizer() {
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label
+                        htmlFor={`${line.id}-prefix`}
                         title="Percentage of input tokens shared across requests (e.g. system prompt or RAG docs)"
                         className="flex items-center gap-1 text-xs font-semibold text-slate-700"
                       >
@@ -471,6 +512,7 @@ export function WorkloadOptimizer() {
                         <InferredBadge field="repeatedPrefixPct" />
                       </label>
                       <input
+                        id={`${line.id}-prefix`}
                         type="number"
                         min={0}
                         max={100}
@@ -488,6 +530,7 @@ export function WorkloadOptimizer() {
                     </div>
                     <div>
                       <label
+                        htmlFor={`${line.id}-batch`}
                         title="Share of requests that can wait up to 24 hours for async batch processing"
                         className="flex items-center gap-1 text-xs font-semibold text-slate-700"
                       >
@@ -496,6 +539,7 @@ export function WorkloadOptimizer() {
                         <InferredBadge field="batchEligiblePct" />
                       </label>
                       <input
+                        id={`${line.id}-batch`}
                         type="number"
                         min={0}
                         max={100}
@@ -537,7 +581,13 @@ export function WorkloadOptimizer() {
           </div>
         </form>
 
-        {summary && <ResultsDashboard workloads={workloads} summary={summary} />}
+        {summary && (
+          <ResultsDashboard
+            workloads={workloads}
+            summary={summary}
+            isStale={isStale}
+          />
+        )}
       </div>
     </section>
   );
