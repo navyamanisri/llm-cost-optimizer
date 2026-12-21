@@ -4,7 +4,11 @@ A free, deterministic LLM API cost audit and optimization calculator built for e
 
 - **Live URL:** https://llm-cost-optimizer-dun-five.vercel.app/
 - **GitHub Repository:** https://github.com/navyamanisri/llm-cost-optimizer
-- **Demo Video:** _Pending recording._
+- **Demo Video:** [Watch LLM Cost Optimizer Demo](https://drive.google.com/file/d/18R7RVwdIKR0CFJo9moGpkepU5vjxpvmu/view?usp=sharing)
+
+## Demo Video
+
+[Watch LLM Cost Optimizer Demo](https://drive.google.com/file/d/18R7RVwdIKR0CFJo9moGpkepU5vjxpvmu/view?usp=sharing)
 
 ## Verified Quality & Performance
 
@@ -22,6 +26,9 @@ A free, deterministic LLM API cost audit and optimization calculator built for e
 
 ![Cost optimization results, savings breakdown, and deterministic reconciliation chart](screenshots/02-results-dashboard.png)
 *Cost optimization results, savings breakdown, and deterministic reconciliation chart.*
+
+![Privacy-stripped shareable public report page](screenshots/03-public-report.png)
+*Privacy-stripped shareable public report page (`/r/[id]`) with sequential cost reconciliation.*
 
 ## Quick Start
 
