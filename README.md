@@ -12,7 +12,7 @@ A free, deterministic LLM API cost audit and optimization calculator built for e
 
 ## Verified Quality & Performance
 
-- **Automated Tests:** **25/25 passing** across 4 Vitest suites (`cost-engine.test.ts`, `ai-validation.test.ts`, `public-report.test.ts`, `workload-numbering.test.ts`).
+- **Automated Tests:** **29/29 passing** across 5 Vitest test files/suites (`cost-engine.test.ts`, `ai-validation.test.ts`, `public-report.test.ts`, `workload-numbering.test.ts`, `numeric-input.test.ts`).
 - **Lighthouse (Measured on deployed URL, December 20, 2026):**
   - Performance: **99**
   - Accessibility: **100**
