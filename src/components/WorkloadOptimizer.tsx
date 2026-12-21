@@ -24,6 +24,12 @@ import {
   TaskType,
   WorkloadLine,
 } from '@/lib/types';
+import {
+  NumericDraftMap,
+  NumericFieldKey,
+  applyNumericDrafts,
+  commitNumericValue,
+} from '@/lib/utils/numeric-input';
 import { ResultsDashboard } from '@/components/ResultsDashboard';
 
 const STORAGE_KEY = 'llm_cost_optimizer_workloads_v1';
@@ -76,6 +82,7 @@ export function WorkloadOptimizer() {
   // Results state
   const [summary, setSummary] = useState<OptimizationSummary | null>(null);
   const [isStale, setIsStale] = useState(false);
+  const [numericDrafts, setNumericDrafts] = useState<NumericDraftMap>({});
 
   // Load persisted form state on mount (avoiding synchronous setState in effect)
   useEffect(() => {
@@ -195,9 +202,58 @@ export function WorkloadOptimizer() {
     if (summary) setIsStale(true);
   }
 
+  function handleNumericChange(
+    id: string,
+    field: NumericFieldKey,
+    raw: string
+  ) {
+    setNumericDrafts((prev) => ({
+      ...prev,
+      [id]: { ...(prev[id] ?? {}), [field]: raw },
+    }));
+    if (summary) setIsStale(true);
+
+    const trimmed = raw.trim();
+    if (trimmed !== '' && Number.isFinite(Number(trimmed))) {
+      const currentLine = workloads.find((l) => l.id === id);
+      if (currentLine) {
+        const committed = commitNumericValue(raw, field, currentLine[field]);
+        updateLine(id, { [field]: committed });
+      }
+    }
+  }
+
+  function handleNumericBlur(id: string, field: NumericFieldKey) {
+    const raw = numericDrafts[id]?.[field];
+    if (raw === undefined) return;
+
+    const currentLine = workloads.find((l) => l.id === id);
+    if (currentLine) {
+      const committed = commitNumericValue(raw, field, currentLine[field]);
+      updateLine(id, { [field]: committed });
+    }
+
+    setNumericDrafts((prev) => {
+      const lineDrafts = { ...(prev[id] ?? {}) };
+      delete lineDrafts[field];
+      return { ...prev, [id]: lineDrafts };
+    });
+  }
+
+  function getNumericDisplayValue(
+    line: WorkloadLine,
+    field: NumericFieldKey
+  ): string {
+    const draft = numericDrafts[line.id]?.[field];
+    return draft !== undefined ? draft : String(line[field]);
+  }
+
   function handleCalculate(e: React.FormEvent) {
     e.preventDefault();
-    const res = optimizeWorkloads(workloads);
+    const committedWorkloads = applyNumericDrafts(workloads, numericDrafts);
+    setWorkloads(committedWorkloads);
+    setNumericDrafts({});
+    const res = optimizeWorkloads(committedWorkloads);
     setSummary(res);
     setIsStale(false);
     setTimeout(() => {
@@ -459,11 +515,16 @@ export function WorkloadOptimizer() {
                       type="number"
                       min={1}
                       required
-                      value={line.monthlyRequests}
+                      value={getNumericDisplayValue(line, 'monthlyRequests')}
                       onChange={(e) =>
-                        updateLine(line.id, {
-                          monthlyRequests: Math.max(1, Number(e.target.value)),
-                        })
+                        handleNumericChange(
+                          line.id,
+                          'monthlyRequests',
+                          e.target.value
+                        )
+                      }
+                      onBlur={() =>
+                        handleNumericBlur(line.id, 'monthlyRequests')
                       }
                       className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
                     />
@@ -482,11 +543,16 @@ export function WorkloadOptimizer() {
                       type="number"
                       min={1}
                       required
-                      value={line.avgInputTokens}
+                      value={getNumericDisplayValue(line, 'avgInputTokens')}
                       onChange={(e) =>
-                        updateLine(line.id, {
-                          avgInputTokens: Math.max(1, Number(e.target.value)),
-                        })
+                        handleNumericChange(
+                          line.id,
+                          'avgInputTokens',
+                          e.target.value
+                        )
+                      }
+                      onBlur={() =>
+                        handleNumericBlur(line.id, 'avgInputTokens')
                       }
                       className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
                     />
@@ -508,11 +574,16 @@ export function WorkloadOptimizer() {
                       type="number"
                       min={1}
                       required
-                      value={line.avgOutputTokens}
+                      value={getNumericDisplayValue(line, 'avgOutputTokens')}
                       onChange={(e) =>
-                        updateLine(line.id, {
-                          avgOutputTokens: Math.max(1, Number(e.target.value)),
-                        })
+                        handleNumericChange(
+                          line.id,
+                          'avgOutputTokens',
+                          e.target.value
+                        )
+                      }
+                      onBlur={() =>
+                        handleNumericBlur(line.id, 'avgOutputTokens')
                       }
                       className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
                     />
@@ -534,14 +605,16 @@ export function WorkloadOptimizer() {
                         type="number"
                         min={0}
                         max={100}
-                        value={line.repeatedPrefixPct}
+                        value={getNumericDisplayValue(line, 'repeatedPrefixPct')}
                         onChange={(e) =>
-                          updateLine(line.id, {
-                            repeatedPrefixPct: Math.min(
-                              100,
-                              Math.max(0, Number(e.target.value))
-                            ),
-                          })
+                          handleNumericChange(
+                            line.id,
+                            'repeatedPrefixPct',
+                            e.target.value
+                          )
+                        }
+                        onBlur={() =>
+                          handleNumericBlur(line.id, 'repeatedPrefixPct')
                         }
                         className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
                       />
@@ -561,14 +634,16 @@ export function WorkloadOptimizer() {
                         type="number"
                         min={0}
                         max={100}
-                        value={line.batchEligiblePct}
+                        value={getNumericDisplayValue(line, 'batchEligiblePct')}
                         onChange={(e) =>
-                          updateLine(line.id, {
-                            batchEligiblePct: Math.min(
-                              100,
-                              Math.max(0, Number(e.target.value))
-                            ),
-                          })
+                          handleNumericChange(
+                            line.id,
+                            'batchEligiblePct',
+                            e.target.value
+                          )
+                        }
+                        onBlur={() =>
+                          handleNumericBlur(line.id, 'batchEligiblePct')
                         }
                         className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
                       />
